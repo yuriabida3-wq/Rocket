@@ -42,7 +42,7 @@
   },
   "admin": {
     "username": "commander",
-    "passwordHash": "30ac55d4675a9123fd8893dafd0a06ce:607a06307c43a0511455d6a9272b91e5ac3dffaeded00c0db5c25ed274fe7340cab4bf960492b3da90089e04a1739991bec67b4d161de0ae73bd706dbe6f1c03",
+    "passwordHash": "280f6878233c0ecd371ee11fa9cb0fdd:25dddf841af934ddfb33b83e55adc8745cad06fef99846069c6d31dd28e9d3fa2ecb15d5567ce7e0274213aed84aee73992ccdfe2a0a749ccbf8186ff0533f50",
     "sessionSecret": "55d8bdda10ead8f348f1bd067ed555910455992ae8ee95907998a9c8385b25ac"
   },
   "users": {

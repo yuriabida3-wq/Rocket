@@ -904,7 +904,7 @@ app.post('/api/wallet/deposit/stk', async (req, res) => {
   const db = getDb();
   const cfg = getPayheroConfig(db);
   if (!cfg.authHeader || !cfg.channelId) {
-    return res.status(503).json({ error: 'PayHero M-Pesa gateway is not configured yet in Admin Console.' });
+    return res.status(503).json({ error: 'M-Pesa Express checkout is temporarily unavailable.' });
   }
 
   const phone = normalizeKenyanPhone(req.body && req.body.phoneNumber);
@@ -939,7 +939,8 @@ app.post('/api/wallet/deposit/stk', async (req, res) => {
     });
     const phData = await phRes.json().catch(() => ({}));
     if (!phRes.ok || phData.success === false) {
-      return res.status(502).json({ error: phData.message || phData.error_message || 'PayHero STK push failed. Check phone or try again.' });
+      const rawErr = String(phData.message || phData.error_message || '');
+      return res.status(502).json({ error: (rawErr && !/payhero/i.test(rawErr)) ? rawErr : 'M-Pesa STK push failed. Check phone or try again.' });
     }
 
     const tx = {
@@ -958,7 +959,7 @@ app.post('/api/wallet/deposit/stk', async (req, res) => {
     saveStore();
     res.json({ ok: true, reference: externalReference, phoneNumber: phone, amount, message: 'STK Prompt sent! Enter your M-Pesa PIN on your phone.' });
   } catch (err) {
-    res.status(504).json({ error: 'Unable to reach PayHero gateway. Try again shortly.' });
+    res.status(504).json({ error: 'Unable to reach M-Pesa checkout. Try again shortly.' });
   } finally {
     clearTimeout(timer);
   }

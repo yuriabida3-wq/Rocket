@@ -1039,7 +1039,7 @@
     setStatus('minesStatus', `Cashed out +KSH ${Number(d.winAmount).toFixed(2)} @ ${Number(d.mult).toFixed(2)}x!`, 'ok');
   }
 
-  // --- PAYHERO STK DEPOSIT, WITHDRAWAL & HISTORY ---
+  // --- M-PESA STK DEPOSIT, WITHDRAWAL & HISTORY ---
   async function checkDepositStatus(manual = false) {
     if (!activeStkRef) return;
     const res = await fetch('/api/wallet/deposit/status?ref=' + encodeURIComponent(activeStkRef));
@@ -1277,7 +1277,7 @@
     if (!res.ok) return setStatus('wdStatusBox', d.error || 'Withdrawal request failed.', 'err');
     user.balance = d.balance;
     renderUser();
-    setStatus('wdStatusBox', `Request ${d.withdrawal.id} confirmed! KSH ${d.withdrawal.amount} is on the way to ${d.withdrawal.phoneNumber} — please wait up to 10 minutes for your M-Pesa payout.`, 'ok');
+    setStatus('wdStatusBox', `Request ${d.withdrawal.id} confirmed! Your money (KSH ${d.withdrawal.amount}) will arrive shortly via M-Pesa to ${d.withdrawal.phoneNumber}.`, 'ok');
     loadWalletHistory();
   });
 

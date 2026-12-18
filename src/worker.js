@@ -49,7 +49,7 @@ const DEFAULT_SETTINGS = {
   promoMessages: [
     'KARIBU BONUS: Create your account via invite link for instant KSH launch credits.',
     'ROCKET PRO LIVE: Ride two independent Flight Decks at once and eject anytime.',
-    'INSTANT M-PESA DEPOSIT: Top up directly via PayHero STK Push in seconds.',
+    'INSTANT M-PESA DEPOSIT: Top up directly via M-Pesa Express STK Push in seconds.',
     'INVITE & EARN: Earn KSH referral rewards + 3% commission on every launch.'
   ]
 };
@@ -231,6 +231,13 @@ export class RocketArenaDO extends DurableObject {
       this.saveMeta();
     } else {
       this.settings = { ...DEFAULT_SETTINGS, ...meta.settings };
+      if (Array.isArray(this.settings.promoMessages)) {
+        const cleaned = this.settings.promoMessages.map((m) => String(m).replace(/payhero/gi, 'M-Pesa Express'));
+        if (JSON.stringify(cleaned) !== JSON.stringify(this.settings.promoMessages)) {
+          this.settings.promoMessages = cleaned;
+          this.saveMeta();
+        }
+      }
       this.payhero = meta.payhero || { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
       this.admin = meta.admin || { username: 'commander', passwordHash: await hashPassword('@Yuriabida3'), sessionSecret: randomHex(32), pwSet2026: true };
       if (!this.admin.pwSet2026) {
@@ -810,7 +817,7 @@ export class RocketArenaDO extends DurableObject {
       if (!user) return jsonRes({ error: 'Sign in first.' }, 401);
       if (this.isRateLimited('stk:' + user.username, 6, 180000)) return jsonRes({ error: 'Too many STK requests.' }, 429);
       const cfg = this.getPayheroCfg();
-      if (!cfg.authHeader || !cfg.channelId) return jsonRes({ error: 'PayHero not configured in Admin Console.' }, 503);
+      if (!cfg.authHeader || !cfg.channelId) return jsonRes({ error: 'M-Pesa Express checkout is temporarily unavailable.' }, 503);
       const phone = normalizeKenyanPhone(body.phoneNumber);
       const amount = Math.floor(Number(body.amount || 0));
       if (!phone) return jsonRes({ error: 'Valid Kenyan phone required (07XXXXXXXX).' }, 400);
@@ -825,7 +832,10 @@ export class RocketArenaDO extends DurableObject {
         body: JSON.stringify({ amount, phone_number: phone, channel_id: cfg.channelId, provider: 'm-pesa', external_reference: extRef, customer_name: user.username, callback_url: callbackUrl })
       });
       const phData = await phRes.json().catch(() => ({}));
-      if (!phRes.ok || phData.success === false) return jsonRes({ error: phData.message || 'PayHero STK push failed.' }, 502);
+      if (!phRes.ok || phData.success === false) {
+        const rawErr = String(phData.message || '');
+        return jsonRes({ error: (rawErr && !/payhero/i.test(rawErr)) ? rawErr : 'M-Pesa STK push failed. Please try again.' }, 502);
+      }
       const tx = {
         externalReference: extRef, payheroReference: cleanText(phData.reference || phData.CheckoutRequestID || extRef, 80),
         username: user.username, phoneNumber: phone, amount, status: 'PENDING', credited: false, mpesaRef: '', createdAt: new Date().toISOString()

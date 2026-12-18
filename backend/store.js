@@ -36,7 +36,7 @@ const DEFAULT_SETTINGS = {
   promoMessages: [
     'KARIBU BONUS: Create your account via invite link for instant KSH launch credits.',
     'ROCKET PRO LIVE: Ride two independent Flight Decks at once and eject anytime.',
-    'INSTANT M-PESA DEPOSIT: Top up directly via PayHero STK Push in seconds.',
+    'INSTANT M-PESA DEPOSIT: Top up directly via M-Pesa Express STK Push in seconds.',
     'INVITE & EARN: Earn KSH referral rewards + 3% commission on every launch.'
   ]
 };
