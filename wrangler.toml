@@ -1,6 +1,7 @@
-name = "rocket-pro"
+name = "rocket"
 main = "src/worker.js"
 compatibility_date = "2025-12-01"
+workers_dev = true
 
 [assets]
 directory = "./public"

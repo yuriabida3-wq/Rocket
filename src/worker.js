@@ -47,42 +47,19 @@ const DEFAULT_SETTINGS = {
   ]
 };
 
-// --- WEB CRYPTO UTILITIES (<1ms CPU for Workers Free Plan) ---
 const te = new TextEncoder();
 const td = new TextDecoder();
-
-function bytesToHex(buf) {
-  return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-function hexToBytes(hex) {
-  const out = new Uint8Array(hex.length / 2);
-  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return out;
-}
-function randomHex(nBytes) {
-  const b = new Uint8Array(nBytes);
-  crypto.getRandomValues(b);
-  return bytesToHex(b);
-}
-function cryptoFloat01() {
-  const b = new Uint32Array(1);
-  crypto.getRandomValues(b);
-  return b[0] / 4294967296;
-}
-function rollDieFair() {
-  const b = new Uint8Array(1);
-  do { crypto.getRandomValues(b); } while (b[0] >= 252);
-  return 1 + (b[0] % 6);
-}
+const bytesToHex = (buf) => Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+function randomHex(nBytes) { const b = new Uint8Array(nBytes); crypto.getRandomValues(b); return bytesToHex(b); }
+function cryptoFloat01() { const b = new Uint32Array(1); crypto.getRandomValues(b); return b[0] / 4294967296; }
+function rollDieFair() { const b = new Uint8Array(1); do { crypto.getRandomValues(b); } while (b[0] >= 252); return 1 + (b[0] % 6); }
 function b64uEncode(bytes) {
-  let s = '';
-  const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let s = ''; const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 function b64uDecode(str) {
-  const pad = str.length % 4 === 0 ? '' : '='.repeat(4 - (str.length % 4));
-  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/') + pad);
+  const bin = atob(str.replace(/-/g, '+').replace(/_/g, '/') + (str.length % 4 ? '='.repeat(4 - (str.length % 4)) : ''));
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
@@ -96,10 +73,9 @@ function timingSafeEqualStr(a, b) {
 
 async function hashPassword(password, salt = randomHex(16)) {
   const key = await crypto.subtle.importKey('raw', te.encode(String(password)), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(salt), iterations: 65000, hash: 'SHA-256' }, key, 256);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode(salt), iterations: 30000, hash: 'SHA-256' }, key, 256);
   return `pbkdf2:${salt}:${bytesToHex(bits)}`;
 }
-
 async function verifyPassword(password, stored) {
   if (!stored || !stored.startsWith('pbkdf2:')) return false;
   const [, salt, expected] = stored.split(':');
@@ -107,14 +83,12 @@ async function verifyPassword(password, stored) {
   const check = await hashPassword(password, salt);
   return timingSafeEqualStr(check.split(':')[2], expected);
 }
-
 async function signToken(payload, secret, ttlMs = 7 * 24 * 3600 * 1000) {
   const b64 = b64uEncode(te.encode(JSON.stringify({ ...payload, exp: Date.now() + ttlMs })));
   const key = await crypto.subtle.importKey('raw', te.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const sig = await crypto.subtle.sign('HMAC', key, te.encode(b64));
   return `${b64}.${b64uEncode(sig)}`;
 }
-
 async function verifyToken(token, secret) {
   if (!token || !token.includes('.')) return null;
   const [b64, sig] = token.split('.');
@@ -124,12 +98,10 @@ async function verifyToken(token, secret) {
   if (!timingSafeEqualStr(sig, expectedSig)) return null;
   try {
     const data = JSON.parse(td.decode(b64uDecode(b64)));
-    if (!data || !data.exp || Date.now() > data.exp) return null;
-    return data;
+    return (data && data.exp && Date.now() <= data.exp) ? data : null;
   } catch (_) { return null; }
 }
 
-// --- HELPERS ---
 const roundKsh = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const cleanText = (val, max = 160) => String(val == null ? '' : val).replace(/[\u0000-\u001F\u007F]/g, ' ').trim().slice(0, max);
 const escapeHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -137,17 +109,12 @@ function sanitizeUsername(raw) {
   const c = String(raw || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 20);
   return (!c || FORBIDDEN_KEYS.has(c)) ? '' : c;
 }
-function makeRefCode(username) {
-  return (sanitizeUsername(username).slice(0, 4).toUpperCase() || 'RKT') + randomHex(2).toUpperCase();
-}
-function maskUsername(name) {
-  const s = String(name || 'pilot');
-  return s.length <= 3 ? s[0] + '**' : s.slice(0, 2) + '***' + s.slice(-2);
-}
+const makeRefCode = (u) => (sanitizeUsername(u).slice(0, 4).toUpperCase() || 'RKT') + randomHex(2).toUpperCase();
+const maskUsername = (n) => { const s = String(n || 'pilot'); return s.length <= 3 ? s[0] + '**' : s.slice(0, 2) + '***' + s.slice(-2); };
 function normalizeKenyanPhone(raw) {
-  const digits = String(raw || '').replace(/[\s\-+()]/g, '');
-  if (/^0(7|1)\d{8}$/.test(digits)) return '254' + digits.slice(1);
-  if (/^254(7|1)\d{8}$/.test(digits)) return digits;
+  const d = String(raw || '').replace(/[\s\-+()]/g, '');
+  if (/^0(7|1)\d{8}$/.test(d)) return '254' + d.slice(1);
+  if (/^254(7|1)\d{8}$/.test(d)) return d;
   return null;
 }
 function parseCookies(req) {
@@ -162,15 +129,10 @@ function parseCookies(req) {
   }
   return out;
 }
-function cookieStr(name, val, maxAgeSec, isSecure) {
-  return `${name}=${encodeURIComponent(val)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isSecure ? '; Secure' : ''}`;
-}
-function jsonRes(data, status = 200, extraHeaders = {}) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', ...extraHeaders }
-  });
-}
+const cookieStr = (n, v, maxAge, sec) => `${n}=${encodeURIComponent(v)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${sec ? '; Secure' : ''}`;
+const jsonRes = (data, status = 200, extra = {}) => new Response(JSON.stringify(data), {
+  status, headers: { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff', ...extra }
+});
 
 function makePaceProfile() {
   return {
@@ -188,8 +150,8 @@ function multAtElapsed(ms, pace) {
   const wave = p.base * (p.amp / p.freq) * (Math.cos(p.phi) - Math.cos(p.freq * sec + p.phi));
   return Math.max(1.00, Math.floor(Math.exp(Math.max(0, ramp + wave)) * 100) / 100);
 }
-function computeCrashPoint(houseEdgePct, boost = 0) {
-  const edge = Math.min(20, Math.max(1, Number(houseEdgePct) || 4)) / 100;
+function computeCrashPoint(edgePct, boost = 0) {
+  const edge = Math.min(20, Math.max(1, Number(edgePct) || 4)) / 100;
   let r = cryptoFloat01();
   if (boost > 0 && cryptoFloat01() < Math.min(0.9, boost / 100)) r = 0.55 + cryptoFloat01() * 0.44;
   if (r < edge) return 1.00;
@@ -198,136 +160,165 @@ function computeCrashPoint(houseEdgePct, boost = 0) {
 function calcMinesMult(picks, minesCount, edgePct) {
   if (picks <= 0) return 1.00;
   const edge = Math.min(20, Math.max(1, Number(edgePct) || 4)) / 100;
-  let mult = 1;
-  for (let i = 0; i < picks; i++) mult *= (25 - i) / (25 - minesCount - i);
-  return Math.max(1.01, Math.floor(mult * (1 - edge) * 100) / 100);
+  let m = 1;
+  for (let i = 0; i < picks; i++) m *= (25 - i) / (25 - minesCount - i);
+  return Math.max(1.01, Math.floor(m * (1 - edge) * 100) / 100);
 }
 
-// --- DURABLE OBJECT WITH SQLITE PERSISTENCE ---
 export class RocketArenaDO extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     this.env = env;
+    this.sql = ctx.storage.sql;
     this.rateBuckets = new Map();
     this.activeMines = new Map();
+    this.users = new Map();
+    this.refIndex = new Map();
     this.live = {
-      phase: 'BETTING',
-      roundId: randomHex(4),
-      phaseStartedAt: Date.now(),
-      bettingEndsAt: Date.now() + BETTING_DURATION_MS,
-      flightStartedAt: 0,
-      crashAt: 1.00,
-      pace: makePaceProfile(),
-      activeBets: new Map(),
-      queuedBets: new Map()
+      phase: 'BETTING', roundId: randomHex(4), phaseStartedAt: Date.now(),
+      bettingEndsAt: Date.now() + BETTING_DURATION_MS, flightStartedAt: 0, crashAt: 1.00,
+      pace: makePaceProfile(), activeBets: new Map(), queuedBets: new Map()
     };
-    this.state = null;
+    this.settings = null;
+    this.payhero = null;
+    this.admin = null;
     this.ready = this.init();
   }
 
   async init() {
-    this.ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS kv_store (k TEXT PRIMARY KEY, v TEXT NOT NULL);`);
-    const rows = this.ctx.storage.sql.exec(`SELECT v FROM kv_store WHERE k = 'db'`).toArray();
-    if (rows.length) {
-      this.state = JSON.parse(rows[0].v);
-    } else {
+    this.sql.exec(`
+      CREATE TABLE IF NOT EXISTS kv_meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, ref_code TEXT, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS referrals (id INTEGER PRIMARY KEY AUTOINCREMENT, inviter TEXT, invitee TEXT, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS rounds (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT, game TEXT, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS deposits (ext_ref TEXT PRIMARY KEY, username TEXT, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS withdrawals (id TEXT PRIMARY KEY, username TEXT, data TEXT NOT NULL);
+    `);
+
+    const metaRows = this.sql.exec(`SELECT k, v FROM kv_meta`).toArray();
+    const meta = Object.fromEntries(metaRows.map((r) => [r.k, JSON.parse(r.v)]));
+
+    if (!meta.settings) {
+      // Check for v1 kv_store blob migration
+      const hasLegacy = this.sql.exec(`SELECT name FROM sqlite_master WHERE type='table' AND name='kv_store'`).toArray().length > 0;
+      if (hasLegacy) {
+        const leg = this.sql.exec(`SELECT v FROM kv_store WHERE k='db'`).toArray();
+        if (leg.length) {
+          const old = JSON.parse(leg[0].v);
+          this.settings = { ...DEFAULT_SETTINGS, ...(old.settings || {}) };
+          this.payhero = { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '', ...(old.payhero || {}) };
+          this.admin = old.admin;
+          this.saveMeta();
+          for (const u of Object.values(old.users || {})) this.saveUser(u);
+          for (const r of old.referrals || []) this.sql.exec(`INSERT INTO referrals (inviter, invitee, data) VALUES (?, ?, ?)`, r.inviter, r.invitee, JSON.stringify(r));
+          for (const rd of old.rounds || []) this.sql.exec(`INSERT INTO rounds (username, game, data) VALUES (?, ?, ?)`, rd.username || '', rd.game || 'ROCKET PRO', JSON.stringify(rd));
+          for (const d of old.deposits || []) this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, d.externalReference, d.username, JSON.stringify(d));
+          for (const w of old.withdrawals || []) this.sql.exec(`INSERT OR REPLACE INTO withdrawals (id, username, data) VALUES (?, ?, ?)`, w.id, w.username, JSON.stringify(w));
+          return;
+        }
+      }
       const initPass = this.env.ADMIN_INIT_PASS || 'ChangeMe123!';
-      this.state = {
-        settings: { ...DEFAULT_SETTINGS, gamesEnabled: { ...DEFAULT_SETTINGS.gamesEnabled } },
-        payhero: { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' },
-        admin: {
-          username: 'commander',
-          passwordHash: await hashPassword(initPass),
-          sessionSecret: randomHex(32)
-        },
-        users: {},
-        referrals: [],
-        rounds: [],
-        deposits: [],
-        withdrawals: []
-      };
-      this.saveDb();
+      this.settings = { ...DEFAULT_SETTINGS, gamesEnabled: { ...DEFAULT_SETTINGS.gamesEnabled } };
+      this.payhero = { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
+      this.admin = { username: 'commander', passwordHash: await hashPassword(initPass), sessionSecret: randomHex(32) };
+      this.saveMeta();
+    } else {
+      this.settings = { ...DEFAULT_SETTINGS, ...meta.settings };
+      this.payhero = meta.payhero || { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
+      this.admin = meta.admin;
+      for (const row of this.sql.exec(`SELECT data FROM users`).toArray()) {
+        const u = JSON.parse(row.data);
+        this.users.set(u.username, u);
+        if (u.refCode) this.refIndex.set(u.refCode, u.username);
+      }
     }
   }
 
-  saveDb() {
-    this.ctx.storage.sql.exec(
-      `INSERT OR REPLACE INTO kv_store (k, v) VALUES ('db', ?)`,
-      JSON.stringify(this.state)
-    );
+  saveMeta() {
+    this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('settings', ?)`, JSON.stringify(this.settings));
+    this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('payhero', ?)`, JSON.stringify(this.payhero));
+    this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('admin', ?)`, JSON.stringify(this.admin));
+  }
+
+  saveUser(u) {
+    this.users.set(u.username, u);
+    if (u.refCode) this.refIndex.set(u.refCode, u.username);
+    this.sql.exec(`INSERT OR REPLACE INTO users (username, ref_code, data) VALUES (?, ?, ?)`, u.username, u.refCode || '', JSON.stringify(u));
+  }
+
+  findUserByRef(code) {
+    const c = String(code || '').trim().toUpperCase();
+    const uname = this.refIndex.get(c);
+    if (!uname) return null;
+    const u = this.users.get(uname);
+    return (u && !u.banned) ? u : null;
   }
 
   isRateLimited(key, maxHits, windowMs) {
     const now = Date.now();
     const e = this.rateBuckets.get(key);
-    if (!e || now > e.resetAt) {
-      this.rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
-      return false;
-    }
+    if (!e || now > e.resetAt) { this.rateBuckets.set(key, { count: 1, resetAt: now + windowMs }); return false; }
     e.count += 1;
     return e.count > maxHits;
   }
 
   applyWinCap(raw) {
-    const cap = Math.max(100, Number(this.state.settings.maxWinCap) || 250000);
+    const cap = Math.max(100, Number(this.settings.maxWinCap) || 250000);
     return roundKsh(Math.min(cap, Math.max(0, Number(raw) || 0)));
   }
 
-  findUserByRef(code) {
-    const c = String(code || '').trim().toUpperCase();
-    if (!c) return null;
-    return Object.values(this.state.users).find((u) => u.refCode === c && !u.banned) || null;
-  }
-
-  publicUserView(user) {
-    const invited = this.state.referrals.filter((r) => r.inviter === user.username);
+  publicUserView(u) {
+    const refs = this.sql.exec(`SELECT data FROM referrals WHERE inviter = ? ORDER BY id DESC LIMIT 10`, u.username).toArray().map((r) => JSON.parse(r.data));
+    const totalInvited = this.sql.exec(`SELECT COUNT(*) AS c FROM referrals WHERE inviter = ?`, u.username).one().c;
     return {
-      username: user.username,
-      balance: roundKsh(user.balance),
-      refCode: user.refCode,
-      referredBy: user.referredBy || null,
-      referralEarnings: roundKsh(user.referralEarnings || 0),
-      invitedCount: invited.length,
-      invitedUsers: invited.slice(-10).reverse().map((r) => ({
-        username: r.invitee, bonus: r.inviterReward, commissionEarned: roundKsh(r.commissionEarned || 0), date: r.createdAt
-      })),
-      sessions: user.sessions || 0,
-      totalWagered: roundKsh(user.totalWagered || 0),
-      totalWon: roundKsh(user.totalWon || 0)
+      username: u.username, balance: roundKsh(u.balance), refCode: u.refCode, referredBy: u.referredBy || null,
+      referralEarnings: roundKsh(u.referralEarnings || 0), invitedCount: Number(totalInvited || 0),
+      invitedUsers: refs.map((r) => ({ username: r.invitee, bonus: r.inviterReward, commissionEarned: roundKsh(r.commissionEarned || 0), date: r.createdAt })),
+      sessions: u.sessions || 0, totalWagered: roundKsh(u.totalWagered || 0), totalWon: roundKsh(u.totalWon || 0)
     };
   }
 
   creditReferralCommission(user, amount) {
-    const s = this.state.settings;
-    if (!s.referralsEnabled || !user.referredBy) return;
-    const inviter = this.state.users[user.referredBy];
-    if (!inviter || inviter.banned) return;
-    const pct = Math.max(0, Math.min(20, Number(s.refBetCommissionPct) || 0));
+    if (!this.settings.referralsEnabled || !user.referredBy) return;
+    const inv = this.users.get(user.referredBy);
+    if (!inv || inv.banned) return;
+    const pct = Math.max(0, Math.min(20, Number(this.settings.refBetCommissionPct) || 0));
     if (pct <= 0) return;
     const comm = roundKsh(amount * (pct / 100));
     if (comm <= 0) return;
-    inviter.balance = roundKsh(inviter.balance + comm);
-    inviter.referralEarnings = roundKsh((inviter.referralEarnings || 0) + comm);
-    const entry = this.state.referrals.find((r) => r.inviter === inviter.username && r.invitee === user.username);
-    if (entry) entry.commissionEarned = roundKsh((entry.commissionEarned || 0) + comm);
+    inv.balance = roundKsh(inv.balance + comm);
+    inv.referralEarnings = roundKsh((inv.referralEarnings || 0) + comm);
+    this.saveUser(inv);
+    const refRow = this.sql.exec(`SELECT id, data FROM referrals WHERE inviter = ? AND invitee = ? LIMIT 1`, inv.username, user.username).toArray();
+    if (refRow.length) {
+      const obj = JSON.parse(refRow[0].data);
+      obj.commissionEarned = roundKsh((obj.commissionEarned || 0) + comm);
+      this.sql.exec(`UPDATE referrals SET data = ? WHERE id = ?`, JSON.stringify(obj), refRow[0].id);
+    }
   }
 
   recordRound(entry) {
-    this.state.rounds.push({ ...entry, time: new Date().toISOString() });
-    if (this.state.rounds.length > 250) this.state.rounds = this.state.rounds.slice(-250);
+    const row = { ...entry, time: new Date().toISOString() };
+    this.sql.exec(`INSERT INTO rounds (username, game, data) VALUES (?, ?, ?)`, row.username || '', row.game || 'ROCKET PRO', JSON.stringify(row));
+    this.sql.exec(`DELETE FROM rounds WHERE id NOT IN (SELECT id FROM rounds ORDER BY id DESC LIMIT 300)`);
+  }
+
+  getRecentCrashes() {
+    return this.sql.exec(`SELECT data FROM rounds WHERE game = 'ROCKET PRO' ORDER BY id DESC LIMIT 18`).toArray().map((r) => JSON.parse(r.data).crashAt);
   }
 
   getRecentWins() {
-    return this.state.rounds
-      .filter((r) => r.result === 'won' && r.winAmount > 0 && r.username !== 'LIVE_FEED')
-      .slice(-12).reverse()
+    return this.sql.exec(`SELECT data FROM rounds WHERE username != 'LIVE_FEED' ORDER BY id DESC LIMIT 50`).toArray()
+      .map((r) => JSON.parse(r.data))
+      .filter((r) => r.result === 'won' && r.winAmount > 0)
+      .slice(0, 12)
       .map((r) => ({ player: maskUsername(r.username), game: r.game || 'ROCKET PRO', winAmount: roundKsh(r.winAmount), mult: r.target || r.crashAt || 1 }));
   }
 
   settleRocketBet(bet, won, exitMult, crashPoint) {
     if (!bet || bet.settled) return;
     bet.settled = true;
-    const user = this.state.users[bet.username];
+    const user = this.users.get(bet.username);
     if (!user) return;
     let winAmount = 0;
     let result = 'lost';
@@ -342,6 +333,7 @@ export class RocketArenaDO extends DurableObject {
     } else {
       user.losses = (user.losses || 0) + 1;
     }
+    this.saveUser(user);
     bet.result = result;
     bet.winAmount = winAmount;
     this.creditReferralCommission(user, bet.amount);
@@ -350,7 +342,6 @@ export class RocketArenaDO extends DurableObject {
       slot: bet.slot, amount: bet.amount, target: bet.cashedOutAt || bet.autoCashout || null,
       crashAt: crashPoint, result, winAmount
     });
-    this.saveDb();
   }
 
   advanceLive(now = Date.now()) {
@@ -364,12 +355,12 @@ export class RocketArenaDO extends DurableObject {
         this.live.pace = makePaceProfile();
         let boost = 0;
         if (this.live.activeBets.size > 0) {
-          const players = Array.from(this.live.activeBets.values()).map((b) => this.state.users[b.username]).filter(Boolean);
+          const players = Array.from(this.live.activeBets.values()).map((b) => this.users.get(b.username)).filter(Boolean);
           if (players.length > 0 && players.every((u) => u.isManaged && Number(u.managedWinBoostPct) > 0)) {
             boost = Math.min(...players.map((u) => Number(u.managedWinBoostPct) || 0));
           }
         }
-        this.live.crashAt = computeCrashPoint(this.state.settings.houseEdgePct, boost);
+        this.live.crashAt = computeCrashPoint(this.settings.houseEdgePct, boost);
       } else if (this.live.phase === 'FLYING') {
         const curMult = multAtElapsed(now - this.live.flightStartedAt, this.live.pace);
         for (const bet of this.live.activeBets.values()) {
@@ -381,12 +372,9 @@ export class RocketArenaDO extends DurableObject {
         const cp = this.live.crashAt;
         this.live.phase = 'CRASHED';
         this.live.phaseStartedAt = now;
-        for (const bet of this.live.activeBets.values()) {
-          if (!bet.settled) this.settleRocketBet(bet, false, cp, cp);
-        }
+        for (const bet of this.live.activeBets.values()) if (!bet.settled) this.settleRocketBet(bet, false, cp, cp);
         if (this.live.activeBets.size === 0) {
           this.recordRound({ id: this.live.roundId, game: 'ROCKET PRO', username: 'LIVE_FEED', amount: 0, target: null, crashAt: cp, result: 'preview', winAmount: 0 });
-          this.saveDb();
         }
       } else {
         if (now - this.live.phaseStartedAt < CRASH_PAUSE_MS) break;
@@ -404,11 +392,9 @@ export class RocketArenaDO extends DurableObject {
   }
 
   getPayheroCfg() {
-    const stored = this.state.payhero || {};
+    const stored = this.payhero || {};
     let tok = String(this.env.PAYHERO_AUTH_TOKEN || stored.authToken || '').trim();
-    if (tok && !/^Basic\s+/i.test(tok)) {
-      tok = tok.includes(':') ? 'Basic ' + btoa(tok) : 'Basic ' + tok;
-    }
+    if (tok && !/^Basic\s+/i.test(tok)) tok = tok.includes(':') ? 'Basic ' + btoa(tok) : 'Basic ' + tok;
     return {
       authHeader: tok,
       channelId: Number(this.env.PAYHERO_CHANNEL_ID || stored.channelId || 0),
@@ -429,25 +415,26 @@ export class RocketArenaDO extends DurableObject {
 
   finalizeDeposit(tx, mpesaRef = '') {
     if (!tx || tx.credited) return false;
-    const u = this.state.users[tx.username];
+    const u = this.users.get(tx.username);
     if (!u) return false;
     tx.status = 'SUCCESS';
     tx.credited = true;
     tx.mpesaRef = cleanText(mpesaRef, 40) || tx.mpesaRef || '';
     tx.completedAt = new Date().toISOString();
     u.balance = roundKsh(u.balance + tx.amount);
-    this.saveDb();
+    this.saveUser(u);
+    this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, tx.externalReference, tx.username, JSON.stringify(tx));
     return true;
   }
 
   async authUser(req) {
-    const p = await verifyToken(parseCookies(req).rx_user, this.state.admin.sessionSecret);
+    const p = await verifyToken(parseCookies(req).rx_user, this.admin.sessionSecret);
     if (!p || p.role !== 'user' || !p.username) return null;
-    const u = this.state.users[p.username];
+    const u = this.users.get(p.username);
     return (!u || u.banned) ? null : u;
   }
   async authAdmin(req) {
-    const p = await verifyToken(parseCookies(req).rx_admin, this.state.admin.sessionSecret);
+    const p = await verifyToken(parseCookies(req).rx_admin, this.admin.sessionSecret);
     return (p && p.role === 'admin') ? p.username : null;
   }
 
@@ -458,8 +445,7 @@ export class RocketArenaDO extends DurableObject {
     const m = request.method;
     const ip = request.headers.get('CF-Connecting-IP') || 'local';
     const isSecure = url.protocol === 'https:';
-    const db = this.state;
-    const s = db.settings;
+    const s = this.settings;
 
     if (p.startsWith('/api')) {
       if (m === 'GET' && this.isRateLimited('r:' + ip, 3000, 10000)) return jsonRes({ error: 'Too many requests.' }, 429);
@@ -468,18 +454,13 @@ export class RocketArenaDO extends DurableObject {
     }
 
     let body = {};
-    if (m === 'POST' || m === 'PUT') {
-      try { body = await request.json(); } catch (_) { body = {}; }
-    }
+    if (m === 'POST' || m === 'PUT') { try { body = await request.json(); } catch (_) { body = {}; } }
 
-    // --- REFERRAL LANDING PAGE ---
     if (p.startsWith('/r/') && m === 'GET') {
       const code = p.slice(3).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
       const inviter = this.findUserByRef(code);
       const headers = { 'Content-Type': 'text/html; charset=utf-8' };
-      if (inviter && s.referralsEnabled) {
-        headers['Set-Cookie'] = `rx_ref=${encodeURIComponent(code)}; Path=/; SameSite=Lax; Max-Age=${7 * 86400}${isSecure ? '; Secure' : ''}`;
-      }
+      if (inviter && s.referralsEnabled) headers['Set-Cookie'] = `rx_ref=${encodeURIComponent(code)}; Path=/; SameSite=Lax; Max-Age=${7 * 86400}${isSecure ? '; Secure' : ''}`;
       const brand = escapeHtml(s.brandName || 'ROCKET PRO');
       const title = escapeHtml(s.referralHeadline || `VIP Invite to ${s.brandName}`);
       const desc = escapeHtml(s.referralSubtext || 'Join for instant KSH welcome credits.');
@@ -502,7 +483,7 @@ export class RocketArenaDO extends DurableObject {
         minBet: Number(s.minBet || 10), maxBet: Number(s.maxBet || 25000), maxWinCap: Number(s.maxWinCap || 250000),
         gamesEnabled: s.gamesEnabled || { rocket: true, wheel: true, dice: true, mines: true },
         promoMessages: Array.isArray(s.promoMessages) ? s.promoMessages : [],
-        recentCrashes: db.rounds.filter((r) => (r.game || 'ROCKET PRO') === 'ROCKET PRO').slice(-18).reverse().map((r) => r.crashAt),
+        recentCrashes: this.getRecentCrashes(),
         recentWins: this.getRecentWins()
       });
     }
@@ -537,11 +518,8 @@ export class RocketArenaDO extends DurableObject {
         phase: this.live.phase, roundId: this.live.roundId, mult,
         crashAt: this.live.phase === 'CRASHED' ? this.live.crashAt : null,
         elapsedMs: this.live.phase === 'FLYING' ? Math.max(0, now - this.live.flightStartedAt) : 0,
-        countdownMs, pace: this.live.pace,
-        recentCrashes: db.rounds.filter((r) => (r.game || 'ROCKET PRO') === 'ROCKET PRO').slice(-18).reverse().map((r) => r.crashAt),
-        recentWins: this.getRecentWins(),
-        balance: user ? roundKsh(user.balance) : null,
-        slots
+        countdownMs, pace: this.live.pace, recentCrashes: this.getRecentCrashes(),
+        recentWins: this.getRecentWins(), balance: user ? roundKsh(user.balance) : null, slots
       });
     }
 
@@ -554,7 +532,7 @@ export class RocketArenaDO extends DurableObject {
       const amount = roundKsh(body.amount || 0);
       const autoRaw = body.autoCashout ? Number(body.autoCashout) : 0;
       const autoCashout = (Number.isFinite(autoRaw) && autoRaw >= 1.05 && autoRaw <= 1000) ? roundKsh(autoRaw) : 0;
-      if (!Number.isFinite(amount) || amount < s.minBet || amount > s.maxBet) return jsonRes({ error: `Stake must be between KSH ${s.minBet} and KSH ${s.maxBet}.` }, 400);
+      if (!Number.isFinite(amount) || amount < s.minBet || amount > s.maxBet) return jsonRes({ error: `Stake must be KSH ${s.minBet}-${s.maxBet}.` }, 400);
       const key = `${user.username}:${slot}`;
       const isBetting = this.live.phase === 'BETTING';
       if (isBetting && this.live.activeBets.has(key)) return jsonRes({ error: `Bet ${slot} already active.` }, 400);
@@ -563,7 +541,7 @@ export class RocketArenaDO extends DurableObject {
       user.balance = roundKsh(user.balance - amount);
       user.sessions = (user.sessions || 0) + 1;
       user.totalWagered = roundKsh((user.totalWagered || 0) + amount);
-      this.saveDb();
+      this.saveUser(user);
       const betObj = { username: user.username, slot, amount, autoCashout, settled: false, result: null, cashedOutAt: null, winAmount: 0 };
       if (isBetting) this.live.activeBets.set(key, { ...betObj, roundId: this.live.roundId });
       else this.live.queuedBets.set(key, betObj);
@@ -583,10 +561,10 @@ export class RocketArenaDO extends DurableObject {
         refunded = this.live.queuedBets.get(key).amount;
         this.live.queuedBets.delete(key);
       }
-      if (!refunded) return jsonRes({ error: 'No cancellable bet in this slot.' }, 400);
+      if (!refunded) return jsonRes({ error: 'No cancellable bet.' }, 400);
       user.balance = roundKsh(user.balance + refunded);
       user.totalWagered = Math.max(0, roundKsh((user.totalWagered || 0) - refunded));
-      this.saveDb();
+      this.saveUser(user);
       return jsonRes({ ok: true, balance: user.balance });
     }
 
@@ -626,9 +604,9 @@ export class RocketArenaDO extends DurableObject {
       const winAmount = seg.mult > 0 ? this.applyWinCap(amount * seg.mult) : 0;
       const result = winAmount > 0 ? 'won' : 'lost';
       if (winAmount > 0) { user.balance = roundKsh(user.balance + winAmount); user.totalWon = roundKsh((user.totalWon || 0) + winAmount); }
+      this.saveUser(user);
       this.creditReferralCommission(user, amount);
       this.recordRound({ id: randomHex(4), game: 'Spin & Win', username: user.username, amount, target: seg.mult, crashAt: seg.mult, result, winAmount });
-      this.saveDb();
       return jsonRes({ ok: true, segmentIndex: idx, label: seg.label, mult: seg.mult, result, winAmount, balance: user.balance });
     }
 
@@ -657,9 +635,9 @@ export class RocketArenaDO extends DurableObject {
       const winAmount = won ? this.applyWinCap(amount * mult) : 0;
       const result = won ? 'won' : 'lost';
       if (winAmount > 0) { user.balance = roundKsh(user.balance + winAmount); user.totalWon = roundKsh((user.totalWon || 0) + winAmount); }
+      this.saveUser(user);
       this.creditReferralCommission(user, amount);
       this.recordRound({ id: randomHex(4), game: 'Six Dice', username: user.username, amount, target: mult, crashAt: sum, result, winAmount });
-      this.saveDb();
       return jsonRes({ ok: true, d1, d2, sum, mode, mult, result, winAmount, balance: user.balance });
     }
 
@@ -675,7 +653,7 @@ export class RocketArenaDO extends DurableObject {
       user.balance = roundKsh(user.balance - amount);
       user.sessions = (user.sessions || 0) + 1;
       user.totalWagered = roundKsh((user.totalWagered || 0) + amount);
-      this.saveDb();
+      this.saveUser(user);
       const cells = Array.from({ length: 25 }, (_, i) => i);
       for (let i = 24; i > 0; i--) { const j = Math.floor(cryptoFloat01() * (i + 1)); [cells[i], cells[j]] = [cells[j], cells[i]]; }
       this.activeMines.set(user.username, { id: randomHex(4), amount, minesCount, mines: new Set(cells.slice(0, minesCount)), opened: [] });
@@ -698,7 +676,6 @@ export class RocketArenaDO extends DurableObject {
         this.activeMines.delete(user.username);
         this.creditReferralCommission(user, session.amount);
         this.recordRound({ id: session.id, game: 'Mystery Mines', username: user.username, amount: session.amount, target: session.opened.length, crashAt: 0, result: 'lost', winAmount: 0 });
-        this.saveDb();
         return jsonRes({ ok: true, boom: true, index: idx, mines, balance: user.balance });
       }
       session.opened.push(idx);
@@ -709,9 +686,9 @@ export class RocketArenaDO extends DurableObject {
         this.activeMines.delete(user.username);
         user.balance = roundKsh(user.balance + currentPayout);
         user.totalWon = roundKsh((user.totalWon || 0) + currentPayout);
+        this.saveUser(user);
         this.creditReferralCommission(user, session.amount);
         this.recordRound({ id: session.id, game: 'Mystery Mines', username: user.username, amount: session.amount, target: mult, crashAt: mult, result: 'won', winAmount: currentPayout });
-        this.saveDb();
         return jsonRes({ ok: true, boom: false, clearedAll: true, index: idx, mult, winAmount: currentPayout, mines, balance: user.balance });
       }
       return jsonRes({ ok: true, boom: false, index: idx, mult, nextMult: calcMinesMult(session.opened.length + 1, session.minesCount, s.houseEdgePct), currentPayout, opened: session.opened });
@@ -728,16 +705,17 @@ export class RocketArenaDO extends DurableObject {
       this.activeMines.delete(user.username);
       user.balance = roundKsh(user.balance + winAmount);
       user.totalWon = roundKsh((user.totalWon || 0) + winAmount);
+      this.saveUser(user);
       this.creditReferralCommission(user, session.amount);
       this.recordRound({ id: session.id, game: 'Mystery Mines', username: user.username, amount: session.amount, target: mult, crashAt: mult, result: 'won', winAmount });
-      this.saveDb();
       return jsonRes({ ok: true, mult, winAmount, mines, balance: user.balance });
     }
 
     if (p === '/api/my-bets' && m === 'GET') {
       const user = await this.authUser(request);
       if (!user) return jsonRes({ error: 'Sign in required.' }, 401);
-      return jsonRes({ ok: true, bets: db.rounds.filter((r) => r.username === user.username).slice(-25).reverse() });
+      const bets = this.sql.exec(`SELECT data FROM rounds WHERE username = ? ORDER BY id DESC LIMIT 25`, user.username).toArray().map((r) => JSON.parse(r.data));
+      return jsonRes({ ok: true, bets });
     }
 
     if (p === '/api/register' && m === 'POST') {
@@ -746,7 +724,7 @@ export class RocketArenaDO extends DurableObject {
       const password = String(body.password || '');
       if (username.length < 3) return jsonRes({ error: 'Username must be 3-20 characters.' }, 400);
       if (password.length < 6) return jsonRes({ error: 'Password must be at least 6 characters.' }, 400);
-      if (db.users[username]) return jsonRes({ error: 'Username taken.' }, 409);
+      if (this.users.has(username)) return jsonRes({ error: 'Username taken.' }, 409);
 
       const code = String(body.refCode || parseCookies(request).rx_ref || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
       const inv = s.referralsEnabled ? this.findUserByRef(code) : null;
@@ -756,7 +734,9 @@ export class RocketArenaDO extends DurableObject {
         startBal = roundKsh(sb);
         inv.balance = roundKsh(inv.balance + ir);
         inv.referralEarnings = roundKsh((inv.referralEarnings || 0) + ir);
-        db.referrals.push({ inviter: inv.username, invitee: username, code: inv.refCode, inviterReward: ir, signupBonus: sb, commissionEarned: 0, createdAt: new Date().toISOString() });
+        this.saveUser(inv);
+        const refObj = { inviter: inv.username, invitee: username, code: inv.refCode, inviterReward: ir, signupBonus: sb, commissionEarned: 0, createdAt: new Date().toISOString() };
+        this.sql.exec(`INSERT INTO referrals (inviter, invitee, data) VALUES (?, ?, ?)`, inv.username, username, JSON.stringify(refObj));
       }
       let refCode = makeRefCode(username);
       while (this.findUserByRef(refCode)) refCode = makeRefCode(username);
@@ -765,30 +745,28 @@ export class RocketArenaDO extends DurableObject {
         referredBy: inv ? inv.username : null, referralEarnings: 0, sessions: 0, losses: 0,
         totalWagered: 0, totalWon: 0, banned: false, isManaged: false, managedWinBoostPct: 0, createdAt: new Date().toISOString()
       };
-      db.users[username] = user;
-      this.saveDb();
-      const tok = await signToken({ role: 'user', username }, db.admin.sessionSecret);
+      this.saveUser(user);
+      const tok = await signToken({ role: 'user', username }, this.admin.sessionSecret);
       return jsonRes({ ok: true, user: this.publicUserView(user) }, 201, { 'Set-Cookie': cookieStr('rx_user', tok, 7 * 86400, isSecure) });
     }
 
     if (p === '/api/login' && m === 'POST') {
       if (this.isRateLimited('login:' + ip, 25, 600000)) return jsonRes({ error: 'Too many login attempts.' }, 429);
       const username = sanitizeUsername(body.username);
-      const user = db.users[username];
+      const user = this.users.get(username);
       if (!user || !(await verifyPassword(String(body.password || ''), user.passwordHash))) return jsonRes({ error: 'Invalid credentials.' }, 401);
       if (user.banned) return jsonRes({ error: 'Account suspended.' }, 403);
-      const tok = await signToken({ role: 'user', username }, db.admin.sessionSecret);
+      const tok = await signToken({ role: 'user', username }, this.admin.sessionSecret);
       return jsonRes({ ok: true, user: this.publicUserView(user) }, 200, { 'Set-Cookie': cookieStr('rx_user', tok, 7 * 86400, isSecure) });
     }
 
     if (p === '/api/logout' && m === 'POST') return jsonRes({ ok: true }, 200, { 'Set-Cookie': cookieStr('rx_user', '', 0, isSecure) });
-
     if (p === '/api/me' && m === 'GET') {
       const u = await this.authUser(request);
       return u ? jsonRes({ ok: true, user: this.publicUserView(u) }) : jsonRes({ error: 'Not signed in.' }, 401);
     }
 
-    // --- PAYHERO DEPOSIT & MANUAL WITHDRAWAL ---
+    // --- PAYHERO DEPOSIT & FRONTEND/QUEUE WITHDRAWAL (NO PAYHERO ON WITHDRAWAL) ---
     if (p === '/api/wallet/deposit/stk' && m === 'POST') {
       const user = await this.authUser(request);
       if (!user) return jsonRes({ error: 'Sign in first.' }, 401);
@@ -810,12 +788,11 @@ export class RocketArenaDO extends DurableObject {
       });
       const phData = await phRes.json().catch(() => ({}));
       if (!phRes.ok || phData.success === false) return jsonRes({ error: phData.message || 'PayHero STK push failed.' }, 502);
-      db.deposits.push({
+      const tx = {
         externalReference: extRef, payheroReference: cleanText(phData.reference || phData.CheckoutRequestID || extRef, 80),
         username: user.username, phoneNumber: phone, amount, status: 'PENDING', credited: false, mpesaRef: '', createdAt: new Date().toISOString()
-      });
-      if (db.deposits.length > 300) db.deposits = db.deposits.slice(-300);
-      this.saveDb();
+      };
+      this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, extRef, user.username, JSON.stringify(tx));
       return jsonRes({ ok: true, reference: extRef, phoneNumber: phone, amount, message: 'STK Prompt sent! Enter your M-Pesa PIN on your phone.' });
     }
 
@@ -823,14 +800,18 @@ export class RocketArenaDO extends DurableObject {
       const user = await this.authUser(request);
       if (!user) return jsonRes({ error: 'Sign in required.' }, 401);
       const ref = cleanText(url.searchParams.get('ref'), 60);
-      const tx = db.deposits.find((d) => d.externalReference === ref && d.username === user.username);
-      if (!tx) return jsonRes({ error: 'Deposit not found.' }, 404);
+      const row = this.sql.exec(`SELECT data FROM deposits WHERE ext_ref = ? AND username = ?`, ref, user.username).toArray();
+      if (!row.length) return jsonRes({ error: 'Deposit not found.' }, 404);
+      const tx = JSON.parse(row[0].data);
       if (tx.status === 'PENDING' && !tx.credited) {
         const stData = await this.queryPayheroStatus(this.getPayheroCfg(), tx.payheroReference || tx.externalReference);
         if (stData) {
           const st = String(stData.status || '').toUpperCase();
           if (st === 'SUCCESS') this.finalizeDeposit(tx, stData.provider_reference || stData.third_party_reference);
-          else if (st === 'FAILED') { tx.status = 'FAILED'; this.saveDb(); }
+          else if (st === 'FAILED') {
+            tx.status = 'FAILED';
+            this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, tx.externalReference, tx.username, JSON.stringify(tx));
+          }
         }
       }
       return jsonRes({ ok: true, status: tx.status, credited: tx.credited, amount: tx.amount, mpesaRef: tx.mpesaRef, balance: roundKsh(user.balance) });
@@ -844,8 +825,9 @@ export class RocketArenaDO extends DurableObject {
       }
       const r = body.response || {};
       const extRef = cleanText(r.User_Reference || r.external_reference || body.external_reference, 60);
-      const tx = db.deposits.find((d) => d.externalReference === extRef);
-      if (!tx) return jsonRes({ ok: true, ignored: true });
+      const row = this.sql.exec(`SELECT data FROM deposits WHERE ext_ref = ?`, extRef).toArray();
+      if (!row.length) return jsonRes({ ok: true, ignored: true });
+      const tx = JSON.parse(row[0].data);
       if (tx.credited) return jsonRes({ ok: true, alreadyProcessed: true });
       if (body.status === true) {
         const verified = await this.queryPayheroStatus(cfg, tx.payheroReference || tx.externalReference);
@@ -854,7 +836,8 @@ export class RocketArenaDO extends DurableObject {
           this.finalizeDeposit(tx, r.MPESA_Reference || r.Transaction_Reference || (verified && verified.provider_reference));
         }
       } else if (body.status === false && tx.status === 'PENDING') {
-        tx.status = 'FAILED'; this.saveDb();
+        tx.status = 'FAILED';
+        this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, tx.externalReference, tx.username, JSON.stringify(tx));
       }
       return jsonRes({ ok: true });
     }
@@ -869,31 +852,28 @@ export class RocketArenaDO extends DurableObject {
       if (!Number.isFinite(amount) || amount < 100 || amount > 150000) return jsonRes({ error: 'Withdrawals are KSH 100 - 150,000.' }, 400);
       if (user.balance < amount) return jsonRes({ error: 'Insufficient KSH balance.' }, 400);
       user.balance = roundKsh(user.balance - amount);
+      this.saveUser(user);
       const wd = { id: 'WD-' + randomHex(4).toUpperCase(), username: user.username, phoneNumber: phone, amount, status: 'PENDING', note: '', createdAt: new Date().toISOString() };
-      db.withdrawals.push(wd);
-      if (db.withdrawals.length > 300) db.withdrawals = db.withdrawals.slice(-300);
-      this.saveDb();
+      this.sql.exec(`INSERT OR REPLACE INTO withdrawals (id, username, data) VALUES (?, ?, ?)`, wd.id, wd.username, JSON.stringify(wd));
       return jsonRes({ ok: true, withdrawal: wd, balance: user.balance });
     }
 
     if (p === '/api/wallet/history' && m === 'GET') {
       const user = await this.authUser(request);
       if (!user) return jsonRes({ error: 'Sign in required.' }, 401);
-      return jsonRes({
-        ok: true,
-        deposits: db.deposits.filter((d) => d.username === user.username).slice(-12).reverse(),
-        withdrawals: db.withdrawals.filter((w) => w.username === user.username).slice(-12).reverse()
-      });
+      const deps = this.sql.exec(`SELECT data FROM deposits WHERE username = ? ORDER BY rowid DESC LIMIT 12`, user.username).toArray().map((r) => JSON.parse(r.data));
+      const wds = this.sql.exec(`SELECT data FROM withdrawals WHERE username = ? ORDER BY rowid DESC LIMIT 12`, user.username).toArray().map((r) => JSON.parse(r.data));
+      return jsonRes({ ok: true, deposits: deps, withdrawals: wds });
     }
 
     // --- ADMIN ROUTES ---
     if (p === '/api/admin/login' && m === 'POST') {
       if (this.isRateLimited('adm:' + ip, 10, 900000)) return jsonRes({ error: 'Too many attempts.' }, 429);
       const u = sanitizeUsername(body.username);
-      if (u !== db.admin.username || !(await verifyPassword(String(body.password || ''), db.admin.passwordHash))) {
+      if (u !== this.admin.username || !(await verifyPassword(String(body.password || ''), this.admin.passwordHash))) {
         return jsonRes({ error: 'Invalid commander credentials.' }, 401);
       }
-      const tok = await signToken({ role: 'admin', username: u }, db.admin.sessionSecret, 12 * 3600000);
+      const tok = await signToken({ role: 'admin', username: u }, this.admin.sessionSecret, 12 * 3600000);
       return jsonRes({ ok: true, username: u }, 200, { 'Set-Cookie': cookieStr('rx_admin', tok, 12 * 3600, isSecure) });
     }
     if (p === '/api/admin/logout' && m === 'POST') return jsonRes({ ok: true }, 200, { 'Set-Cookie': cookieStr('rx_admin', '', 0, isSecure) });
@@ -903,7 +883,7 @@ export class RocketArenaDO extends DurableObject {
       if (!adminUser) return jsonRes({ error: 'Admin authentication required.' }, 401);
 
       if (p === '/api/admin/state' && m === 'GET') {
-        const usersList = Object.values(db.users).map((u) => ({
+        const usersList = Array.from(this.users.values()).map((u) => ({
           username: u.username, balance: roundKsh(u.balance), refCode: u.refCode, referredBy: u.referredBy || null,
           referralEarnings: roundKsh(u.referralEarnings || 0), sessions: u.sessions || 0, totalWagered: roundKsh(u.totalWagered || 0),
           totalWon: roundKsh(u.totalWon || 0), banned: Boolean(u.banned), isManaged: Boolean(u.isManaged),
@@ -912,12 +892,17 @@ export class RocketArenaDO extends DurableObject {
         const totalWagered = usersList.reduce((sum, u) => sum + u.totalWagered, 0);
         const totalWon = usersList.reduce((sum, u) => sum + u.totalWon, 0);
         const ph = this.getPayheroCfg();
+        const refsCount = this.sql.exec(`SELECT COUNT(*) AS c FROM referrals`).one().c;
+        const roundsCount = this.sql.exec(`SELECT COUNT(*) AS c FROM rounds`).one().c;
         return jsonRes({
           ok: true, adminUsername: adminUser, settings: s,
           payheroSummary: { configured: Boolean(ph.authHeader && ph.channelId), channelId: ph.channelId || '', publicBaseUrl: ph.publicBaseUrl || '', hasToken: Boolean(ph.authHeader), hasSecret: Boolean(ph.callbackSecret) },
-          stats: { totalUsers: usersList.length, totalReferrals: db.referrals.length, totalRounds: db.rounds.length, totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
-          users: usersList, referrals: db.referrals.slice(-40).reverse(), rounds: db.rounds.slice(-30).reverse(),
-          deposits: db.deposits.slice(-30).reverse(), withdrawals: db.withdrawals.slice(-40).reverse()
+          stats: { totalUsers: usersList.length, totalReferrals: Number(refsCount || 0), totalRounds: Number(roundsCount || 0), totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
+          users: usersList,
+          referrals: this.sql.exec(`SELECT data FROM referrals ORDER BY id DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data)),
+          rounds: this.sql.exec(`SELECT data FROM rounds ORDER BY id DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data)),
+          deposits: this.sql.exec(`SELECT data FROM deposits ORDER BY rowid DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data)),
+          withdrawals: this.sql.exec(`SELECT data FROM withdrawals ORDER BY rowid DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data))
         });
       }
 
@@ -946,16 +931,16 @@ export class RocketArenaDO extends DurableObject {
           s.gamesEnabled = { rocket: body.gamesEnabled.rocket !== false, wheel: body.gamesEnabled.wheel !== false, dice: body.gamesEnabled.dice !== false, mines: body.gamesEnabled.mines !== false };
         }
         if (Array.isArray(body.promoMessages)) s.promoMessages = body.promoMessages.map((x) => cleanText(x, 160)).filter(Boolean).slice(0, 10);
-        this.saveDb();
+        this.saveMeta();
         return jsonRes({ ok: true, settings: s });
       }
 
       if (p === '/api/admin/payhero' && m === 'PUT') {
-        if (body.channelId !== undefined) db.payhero.channelId = cleanText(body.channelId, 30);
-        if (body.publicBaseUrl !== undefined) db.payhero.publicBaseUrl = cleanText(body.publicBaseUrl, 160).replace(/\/+$/, '');
-        if (body.authToken !== undefined && String(body.authToken).trim()) db.payhero.authToken = String(body.authToken).trim();
-        if (body.callbackSecret !== undefined && String(body.callbackSecret).trim()) db.payhero.callbackSecret = String(body.callbackSecret).trim();
-        this.saveDb();
+        if (body.channelId !== undefined) this.payhero.channelId = cleanText(body.channelId, 30);
+        if (body.publicBaseUrl !== undefined) this.payhero.publicBaseUrl = cleanText(body.publicBaseUrl, 160).replace(/\/+$/, '');
+        if (body.authToken !== undefined && String(body.authToken).trim()) this.payhero.authToken = String(body.authToken).trim();
+        if (body.callbackSecret !== undefined && String(body.callbackSecret).trim()) this.payhero.callbackSecret = String(body.callbackSecret).trim();
+        this.saveMeta();
         return jsonRes({ ok: true });
       }
 
@@ -965,21 +950,21 @@ export class RocketArenaDO extends DurableObject {
         const balance = roundKsh(Math.max(0, Math.min(10000000, Number(body.balance || 0))));
         const winBoostPct = Math.max(0, Math.min(90, Number(body.winBoostPct || 0)));
         if (username.length < 3 || password.length < 6) return jsonRes({ error: 'Invalid username or password.' }, 400);
-        if (db.users[username]) return jsonRes({ error: 'Username already exists.' }, 409);
+        if (this.users.has(username)) return jsonRes({ error: 'Username already exists.' }, 409);
         let refCode = makeRefCode(username);
         while (this.findUserByRef(refCode)) refCode = makeRefCode(username);
-        db.users[username] = {
+        const user = {
           username, passwordHash: await hashPassword(password), balance, refCode,
           referredBy: null, referralEarnings: 0, sessions: 0, losses: 0, totalWagered: 0, totalWon: 0,
           banned: false, isManaged: true, managedWinBoostPct: winBoostPct, createdAt: new Date().toISOString()
         };
-        this.saveDb();
+        this.saveUser(user);
         return jsonRes({ ok: true, username, balance, winBoostPct, refCode }, 201);
       }
 
       if (p === '/api/admin/user-action' && m === 'POST') {
         const username = sanitizeUsername(body.username);
-        const user = db.users[username];
+        const user = this.users.get(username);
         if (!user) return jsonRes({ error: 'User not found.' }, 404);
         const action = String(body.action || '');
         if (action === 'setBalance') user.balance = roundKsh(Math.max(0, Number(body.value) || 0));
@@ -995,30 +980,33 @@ export class RocketArenaDO extends DurableObject {
           if (cl && cl.username !== username) return jsonRes({ error: 'Code in use.' }, 409);
           user.refCode = nc;
         } else return jsonRes({ error: 'Unknown action.' }, 400);
-        this.saveDb();
+        this.saveUser(user);
         return jsonRes({ ok: true, user: { ...this.publicUserView(user), isManaged: Boolean(user.isManaged), managedWinBoostPct: Number(user.managedWinBoostPct || 0) } });
       }
 
       if (p === '/api/admin/withdrawal-action' && m === 'POST') {
-        const wd = db.withdrawals.find((w) => w.id === cleanText(body.id, 30));
-        if (!wd) return jsonRes({ error: 'Not found.' }, 404);
+        const wid = cleanText(body.id, 30);
+        const row = this.sql.exec(`SELECT data FROM withdrawals WHERE id = ?`, wid).toArray();
+        if (!row.length) return jsonRes({ error: 'Not found.' }, 404);
+        const wd = JSON.parse(row[0].data);
         if (wd.status !== 'PENDING') return jsonRes({ error: 'Already processed.' }, 400);
         if (body.action === 'paid') { wd.status = 'PAID'; wd.note = cleanText(body.note, 80) || 'Paid manually'; }
         else if (body.action === 'reject') {
           wd.status = 'REJECTED'; wd.note = cleanText(body.note, 80) || 'Rejected & refunded';
-          if (db.users[wd.username]) db.users[wd.username].balance = roundKsh(db.users[wd.username].balance + wd.amount);
+          const u = this.users.get(wd.username);
+          if (u) { u.balance = roundKsh(u.balance + wd.amount); this.saveUser(u); }
         } else return jsonRes({ error: 'Invalid action.' }, 400);
         wd.processedAt = new Date().toISOString();
-        this.saveDb();
+        this.sql.exec(`INSERT OR REPLACE INTO withdrawals (id, username, data) VALUES (?, ?, ?)`, wd.id, wd.username, JSON.stringify(wd));
         return jsonRes({ ok: true, withdrawal: wd });
       }
 
       if (p === '/api/admin/change-password' && m === 'POST') {
-        if (!(await verifyPassword(String(body.currentPassword || ''), db.admin.passwordHash))) return jsonRes({ error: 'Wrong current password.' }, 401);
+        if (!(await verifyPassword(String(body.currentPassword || ''), this.admin.passwordHash))) return jsonRes({ error: 'Wrong current password.' }, 401);
         const np = String(body.newPassword || '');
         if (np.length < 8) return jsonRes({ error: 'Min 8 characters.' }, 400);
-        db.admin.passwordHash = await hashPassword(np);
-        this.saveDb();
+        this.admin.passwordHash = await hashPassword(np);
+        this.saveMeta();
         return jsonRes({ ok: true });
       }
     }
