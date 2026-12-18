@@ -262,12 +262,14 @@
   function renderUser() {
     if (!user) {
       $('balanceVal').textContent = '0.00';
+      if ($('walletPill')) $('walletPill').classList.add('hidden');
       $('openAuthBtn').classList.remove('hidden');
       $('openJoinBtn').classList.remove('hidden');
       $('logoutBtn').classList.add('hidden');
       return;
     }
     $('balanceVal').textContent = Number(user.balance).toFixed(2);
+    if ($('walletPill')) $('walletPill').classList.remove('hidden');
     $('openAuthBtn').classList.add('hidden');
     $('openJoinBtn').classList.add('hidden');
     $('logoutBtn').classList.remove('hidden');

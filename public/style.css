@@ -713,3 +713,48 @@ th { color: var(--accent-gold); font-size: 0.7rem; text-transform: uppercase; }
   cursor: pointer;
 }
 .sound-toggle-btn.is-muted { color: #9099b2; opacity: 0.78; }
+
+/* --- FULL RESPONSIVE MOBILE / LAPTOP / DESKTOP FIT --- */
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+body { padding-bottom: 84px; }
+.topbar, .cat-nav, .ticker-wrap, .main-stage, .site-footer, .bottom-nav {
+  max-width: 1120px;
+}
+.ticker-wrap, .winner-strip, .promo-strip, .brand-wordmark {
+  min-width: 0;
+}
+.brand-main-word, .brand-pro-word { white-space: nowrap; }
+.brand-sub { overflow: hidden; text-overflow: ellipsis; }
+.hud-actions { flex-wrap: wrap; justify-content: flex-end; }
+.bet-card { overflow: hidden; }
+.bet-inputs-row { min-width: 0; }
+.bet-inputs-row > div { min-width: 0; }
+
+@media (max-width: 540px) {
+  .topbar { padding: 7px 8px; gap: 6px; }
+  .brand-svg-emblem { width: 30px; height: 28px; }
+  .brand-main-word { font-size: 0.96rem; }
+  .brand-pro-word { font-size: 0.88rem; }
+  .brand-sub { display: none; }
+  .wallet-pill { padding: 3px 5px 3px 7px; gap: 4px; font-size: 0.72rem; }
+  .btn-ghost, .btn-gold { padding: 6px 9px; font-size: 0.74rem; }
+  .main-stage { padding: 6px 7px 14px; }
+  .panel { padding: 8px; }
+  .bet-panels-grid { gap: 6px; }
+  .bet-card { padding: 7px; gap: 5px; }
+  .bet-inputs-row { gap: 4px; }
+  .bet-card input { padding: 6px 6px; font-size: 0.78rem; }
+  .stake-chips { gap: 3px; }
+  .chip-btn { padding: 4px 2px; font-size: 0.64rem; }
+  .hero-cta-row { grid-template-columns: 1fr; }
+}
+
+@media (min-width: 960px) {
+  .topbar { padding: 10px 18px; }
+  .main-stage { padding: 12px 18px 18px; }
+  .arena { height: clamp(240px, 40vh, 320px); }
+}
