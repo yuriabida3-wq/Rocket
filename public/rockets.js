@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   let cachedUsers = [];
+  let currentRole = 'super';
 
   function showStatus(el, msg, kind = 'ok') {
     if (!el) return;
@@ -15,14 +16,19 @@
     return td;
   }
 
-  function setLoggedIn(isIn, username = '') {
+  function setLoggedIn(isIn, username = '', role = 'super') {
+    currentRole = role || 'super';
+    const isSuper = currentRole === 'super';
     $('loginSection').classList.toggle('hidden', isIn);
     $('dashSection').classList.toggle('hidden', !isIn);
-    $('jumpPassBtn').classList.toggle('hidden', !isIn);
+    $('jumpPassBtn').classList.toggle('hidden', !isIn || !isSuper);
     $('refreshBtn').classList.toggle('hidden', !isIn);
     $('logoutBtn').classList.toggle('hidden', !isIn);
     $('admBadge').classList.toggle('hidden', !isIn);
-    $('admBadge').textContent = username ? 'Commander: ' + username : '';
+    $('admBadge').textContent = username ? ((isSuper ? 'Commander: ' : 'Viewer (Read-Only): ') + username) : '';
+    ['quickNav', 'liveCard', 'payheroCard', 'settingsForm', 'managedCard', 'userActionForm', 'viewerCard', 'securityCard'].forEach((id) => {
+      if ($(id)) $(id).classList.toggle('hidden', !isSuper);
+    });
   }
 
   function updateActionPlaceholder() {
@@ -135,6 +141,12 @@
       tr.appendChild(cell(u.banned ? 'Frozen' : 'Active', u.banned ? 'pill-ban' : 'pill-ok'));
 
       const tdAct = document.createElement('td');
+      if (currentRole !== 'super') {
+        tdAct.textContent = 'View only';
+        tr.appendChild(tdAct);
+        body.appendChild(tr);
+        return;
+      }
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'btn btn-ghost btn-sm';
@@ -169,7 +181,7 @@
       tr.appendChild(cell('KSH ' + Number(w.amount || 0).toFixed(0)));
       tr.appendChild(cell(w.status, w.status === 'PAID' ? 'pill-ok' : (w.status === 'REJECTED' ? 'pill-ban' : 'pill-gold')));
       const tdAct = document.createElement('td');
-      if (w.status === 'PENDING') {
+      if (w.status === 'PENDING' && currentRole === 'super') {
         const payBtn = document.createElement('button');
         payBtn.type = 'button'; payBtn.className = 'btn btn-green btn-sm'; payBtn.textContent = 'Mark Paid';
         payBtn.addEventListener('click', () => handleWdAction(w.id, 'paid'));
@@ -228,7 +240,7 @@
       tr.appendChild(cell(Number(d.amount || 0).toFixed(0)));
       tr.appendChild(cell(d.status, d.status === 'SUCCESS' ? 'pill-ok' : (d.status === 'FAILED' ? 'pill-ban' : 'pill-gold')));
       const tdAct = document.createElement('td');
-      if (d.status !== 'SUCCESS') {
+      if (d.status !== 'SUCCESS' && currentRole === 'super') {
         const chkBtn = document.createElement('button');
         chkBtn.type = 'button'; chkBtn.className = 'btn btn-ghost btn-sm'; chkBtn.textContent = 'Re-check';
         chkBtn.addEventListener('click', () => handleDepositRecheck(d.externalReference));
@@ -264,6 +276,37 @@
     });
   }
 
+  function renderViewers(list = []) {
+    const body = $('viewersBody');
+    if (!body) return;
+    body.textContent = '';
+    if (!list.length) {
+      const tr = document.createElement('tr');
+      const td = cell('No viewer accounts yet.');
+      td.colSpan = 4; tr.appendChild(td); body.appendChild(tr); return;
+    }
+    list.forEach((v) => {
+      const tr = document.createElement('tr');
+      tr.appendChild(cell(v.username));
+      tr.appendChild(cell('Read-Only (View Details)', 'pill-gold'));
+      tr.appendChild(cell(v.createdAt ? new Date(v.createdAt).toLocaleDateString() : '-'));
+      const tdAct = document.createElement('td');
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'btn btn-crimson btn-sm'; del.textContent = 'Remove';
+      del.addEventListener('click', async () => {
+        const res = await fetch('/api/admin/delete-viewer', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: v.username })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) return showStatus($('vwMsg'), d.error || 'Failed.', 'err');
+        showStatus($('vwMsg'), 'Removed viewer "' + v.username + '".', 'ok');
+        loadState();
+      });
+      tdAct.appendChild(del); tr.appendChild(tdAct); body.appendChild(tr);
+    });
+  }
+
   function renderReferrals(refs = []) {
     const body = $('referralsBody');
     body.textContent = '';
@@ -291,7 +334,7 @@
       if (res.status === 401) return setLoggedIn(false);
       const data = await res.json();
       if (!res.ok || !data.ok) return setLoggedIn(false);
-      setLoggedIn(true, data.adminUsername);
+      setLoggedIn(true, data.adminUsername, data.adminRole || 'super');
       const st = data.stats || {};
       $('kpiUsers').textContent = st.totalUsers ?? 0;
       $('kpiRefs').textContent = st.totalReferrals ?? 0;
@@ -300,8 +343,11 @@
       $('kpiWon').textContent = 'KSH ' + Number(st.totalWon || 0).toFixed(0);
       $('kpiNet').textContent = 'KSH ' + Number(st.houseNet || 0).toFixed(0);
 
-      fillLiveSummary(data.liveSummary);
-      fillSettings(data.settings, data.payheroSummary);
+      if (data.adminRole === 'super') {
+        fillLiveSummary(data.liveSummary);
+        fillSettings(data.settings, data.payheroSummary);
+        renderViewers(data.staff || []);
+      }
       cachedUsers = data.users || [];
       renderUsers(cachedUsers);
       renderWithdrawals(data.withdrawals || []);
@@ -485,6 +531,21 @@
     }
     loadState();
   });
+
+  if ($('viewerForm')) {
+    $('viewerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const res = await fetch('/api/admin/create-viewer', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: $('vwUser').value.trim(), password: $('vwPass').value })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return showStatus($('vwMsg'), d.error || 'Could not create viewer.', 'err');
+      $('vwUser').value = ''; $('vwPass').value = '';
+      showStatus($('vwMsg'), 'Created read-only viewer "' + d.username + '"!', 'ok');
+      loadState();
+    });
+  }
 
   $('passForm').addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -93,7 +93,7 @@
     </section>
 
     <div id="dashSection" class="dash-grid hidden">
-      <nav class="quick-nav" aria-label="Console Sections">
+      <nav id="quickNav" class="quick-nav" aria-label="Console Sections">
         <a href="#liveCard" class="btn btn-ghost btn-sm">Live Rocket Control</a>
         <a href="#payheroCard" class="btn btn-ghost btn-sm">PayHero M-Pesa</a>
         <a href="#rulesCard" class="btn btn-ghost btn-sm">Games &amp; Edge</a>
@@ -314,6 +314,22 @@
           <table>
             <thead><tr><th>Inviter</th><th>New Player</th><th>Code</th><th>Bonus (KSH)</th></tr></thead>
             <tbody id="referralsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="viewerCard" class="card">
+        <h2>Read-Only Viewer Accounts (Deposits, Withdrawals &amp; Logs Only)</h2>
+        <form id="viewerForm" class="grid-3" style="align-items:end;margin-bottom:10px;">
+          <div><label for="vwUser">Viewer Username</label><input id="vwUser" type="text" minlength="3" maxlength="20" placeholder="e.g. auditor1" required /></div>
+          <div><label for="vwPass">Viewer Password</label><input id="vwPass" type="text" minlength="6" placeholder="Min 6 chars" required /></div>
+          <div><button type="submit" class="btn btn-gold">Create Read-Only Viewer</button></div>
+        </form>
+        <div id="vwMsg" class="status"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Username</th><th>Access Level</th><th>Created</th><th>Remove</th></tr></thead>
+            <tbody id="viewersBody"></tbody>
           </table>
         </div>
       </section>

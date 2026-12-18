@@ -108,8 +108,19 @@ function requireAdmin(req, res, next) {
   if (!payload || payload.role !== 'admin') {
     return res.status(401).json({ error: 'Admin authentication required.' });
   }
+  const role = payload.adminRole || 'super';
+  if (role === 'viewer' && !(db.staff || []).some((x) => x.username === payload.username)) {
+    return res.status(401).json({ error: 'Viewer session revoked.' });
+  }
   req.adminUser = payload.username;
+  req.adminRole = role;
   next();
+}
+function requireSuperAdmin(req, res, next) {
+  requireAdmin(req, res, () => {
+    if (req.adminRole !== 'super') return res.status(403).json({ error: 'Read-only viewer cannot modify platform.' });
+    next();
+  });
 }
 
 function makePaceProfile() {
@@ -1067,18 +1078,35 @@ app.get('/api/wallet/history', (req, res) => {
 });
 
 // --- SECURE ADMIN API FOR rockets.html ---
+function ensureSeededViewer(db) {
+  if (!Array.isArray(db.staff)) db.staff = [];
+  if (!db.admin.viewerSeed2026) {
+    if (!db.staff.some((x) => x.username === 'doomday')) {
+      db.staff.push({ username: 'doomday', passwordHash: hashPassword('K9#mT7@qL2'), role: 'viewer', createdAt: new Date().toISOString() });
+    }
+    db.admin.viewerSeed2026 = true;
+    saveStore();
+  }
+}
+
 app.post('/api/admin/login', (req, res) => {
   const ip = req.ip || 'local';
   if (isRateLimited('adm:' + ip, 10, 15 * 60 * 1000)) return res.status(429).json({ error: 'Too many admin login attempts. Wait 15 minutes.' });
   const db = getDb();
+  ensureSeededViewer(db);
   const username = sanitizeUsername(req.body && req.body.username);
   const password = String((req.body && req.body.password) || '');
   if (!db.admin.passwordHash) return res.status(503).json({ error: 'Admin password not initialized.' });
-  if (username !== db.admin.username || !verifyPassword(password, db.admin.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid commander credentials.' });
+  let adminRole = null;
+  if (username === db.admin.username && verifyPassword(password, db.admin.passwordHash)) {
+    adminRole = 'super';
+  } else {
+    const viewer = (db.staff || []).find((x) => x.username === username);
+    if (viewer && verifyPassword(password, viewer.passwordHash)) adminRole = 'viewer';
   }
-  setAuthCookie(res, 'rx_admin', signToken({ role: 'admin', username }, db.admin.sessionSecret, 12 * 3600 * 1000), 12 * 3600, req.secure);
-  res.json({ ok: true, username });
+  if (!adminRole) return res.status(401).json({ error: 'Invalid commander credentials.' });
+  setAuthCookie(res, 'rx_admin', signToken({ role: 'admin', adminRole, username }, db.admin.sessionSecret, 12 * 3600 * 1000), 12 * 3600, req.secure);
+  res.json({ ok: true, username, adminRole });
 });
 
 app.post('/api/admin/logout', (req, res) => { clearAuthCookie(res, 'rx_admin'); res.json({ ok: true }); });
@@ -1103,9 +1131,25 @@ app.get('/api/admin/state', requireAdmin, (req, res) => {
   const totalWon = usersList.reduce((s, u) => s + u.totalWon, 0);
   const ph = getPayheroConfig(db);
 
+  ensureSeededViewer(db);
+  if (req.adminRole !== 'super') {
+    return res.json({
+      ok: true,
+      adminUsername: req.adminUser,
+      adminRole: 'viewer',
+      stats: { totalUsers: usersList.length, totalReferrals: db.referrals.length, totalRounds: db.rounds.length, totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
+      users: usersList.map((u) => ({ username: u.username, isManaged: u.isManaged, balance: u.balance, managedWinBoostPct: 0, refCode: u.refCode, totalWagered: u.totalWagered, totalWon: u.totalWon, banned: u.banned })),
+      referrals: db.referrals.slice(-40).reverse(),
+      rounds: db.rounds.slice(-30).reverse(),
+      deposits: db.deposits.slice(-30).reverse(),
+      withdrawals: db.withdrawals.slice(-40).reverse()
+    });
+  }
   res.json({
     ok: true,
     adminUsername: req.adminUser,
+    adminRole: 'super',
+    staff: (db.staff || []).map((x) => ({ username: x.username, role: x.role, createdAt: x.createdAt })),
     settings: db.settings,
     payheroSummary: {
       configured: Boolean(ph.authHeader && ph.channelId),
@@ -1139,7 +1183,7 @@ app.get('/api/admin/state', requireAdmin, (req, res) => {
   });
 });
 
-app.put('/api/admin/settings', requireAdmin, (req, res) => {
+app.put('/api/admin/settings', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const b = req.body || {};
   const s = db.settings;
@@ -1185,7 +1229,7 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   res.json({ ok: true, settings: s });
 });
 
-app.post('/api/admin/payhero/test', requireAdmin, async (req, res) => {
+app.post('/api/admin/payhero/test', requireSuperAdmin, async (req, res) => {
   const cfg = getPayheroConfig(getDb());
   if (!cfg.authHeader || !cfg.channelId) return res.status(400).json({ error: 'Save Channel ID and Auth Token first.' });
   try {
@@ -1197,7 +1241,7 @@ app.post('/api/admin/payhero/test', requireAdmin, async (req, res) => {
   } catch (_) { res.status(502).json({ error: 'Network error reaching PayHero API.' }); }
 });
 
-app.put('/api/admin/payhero', requireAdmin, (req, res) => {
+app.put('/api/admin/payhero', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const b = req.body || {};
   if (b.channelId !== undefined) db.payhero.channelId = cleanText(b.channelId, 30);
@@ -1208,7 +1252,7 @@ app.put('/api/admin/payhero', requireAdmin, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/admin/create-managed-user', requireAdmin, (req, res) => {
+app.post('/api/admin/create-managed-user', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const username = sanitizeUsername(req.body && req.body.username);
   const password = String((req.body && req.body.password) || '');
@@ -1243,7 +1287,7 @@ app.post('/api/admin/create-managed-user', requireAdmin, (req, res) => {
   res.status(201).json({ ok: true, username, balance, winBoostPct, refCode });
 });
 
-app.post('/api/admin/user-action', requireAdmin, (req, res) => {
+app.post('/api/admin/user-action', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const username = sanitizeUsername(req.body && req.body.username);
   const action = String((req.body && req.body.action) || '');
@@ -1289,7 +1333,7 @@ app.post('/api/admin/user-action', requireAdmin, (req, res) => {
   res.json({ ok: true, user: { ...publicUserView(db, user), isManaged: Boolean(user.isManaged), managedWinBoostPct: Number(user.managedWinBoostPct || 0) } });
 });
 
-app.post('/api/admin/withdrawal-action', requireAdmin, (req, res) => {
+app.post('/api/admin/withdrawal-action', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const id = cleanText(req.body && req.body.id, 30);
   const action = String((req.body && req.body.action) || '');
@@ -1314,14 +1358,14 @@ app.post('/api/admin/withdrawal-action', requireAdmin, (req, res) => {
   res.json({ ok: true, withdrawal: wd });
 });
 
-app.post('/api/admin/rocket-override', requireAdmin, (req, res) => {
+app.post('/api/admin/rocket-override', requireSuperAdmin, (req, res) => {
   const mult = Number((req.body && req.body.mult) || 0);
   if (mult !== 0 && (!Number.isFinite(mult) || mult < 1.00 || mult > 1000)) return res.status(400).json({ error: 'Enter 0 (auto) or 1.00 - 1000.' });
   liveEngine.nextCrashOverride = mult >= 1 ? roundKsh(mult) : 0;
   res.json({ ok: true, nextCrashOverride: liveEngine.nextCrashOverride });
 });
 
-app.post('/api/admin/rocket-force-crash', requireAdmin, (req, res) => {
+app.post('/api/admin/rocket-force-crash', requireSuperAdmin, (req, res) => {
   if (liveEngine.phase !== 'FLYING') return res.status(400).json({ error: 'Rocket is not currently flying.' });
   const cp = Math.max(1.00, multAtElapsed(Date.now() - liveEngine.flightStartedAt, liveEngine.pace));
   liveEngine.crashAt = cp;
@@ -1329,7 +1373,7 @@ app.post('/api/admin/rocket-force-crash', requireAdmin, (req, res) => {
   res.json({ ok: true, crashAt: cp });
 });
 
-app.post('/api/admin/deposit-recheck', requireAdmin, async (req, res) => {
+app.post('/api/admin/deposit-recheck', requireSuperAdmin, async (req, res) => {
   const db = getDb();
   const ref = cleanText(req.body && req.body.reference, 60);
   const tx = db.deposits.find((d) => d.externalReference === ref);
@@ -1353,7 +1397,32 @@ app.post('/api/admin/deposit-recheck', requireAdmin, async (req, res) => {
   } catch (_) { res.status(502).json({ error: 'Could not reach PayHero API.' }); }
 });
 
-app.post('/api/admin/change-password', requireAdmin, (req, res) => {
+app.post('/api/admin/create-viewer', requireSuperAdmin, (req, res) => {
+  const db = getDb();
+  ensureSeededViewer(db);
+  const username = sanitizeUsername(req.body && req.body.username);
+  const password = String((req.body && req.body.password) || '');
+  if (username.length < 3) return res.status(400).json({ error: 'Username must be 3-20 chars.' });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 chars.' });
+  if (username === db.admin.username || (db.staff || []).some((x) => x.username === username)) {
+    return res.status(409).json({ error: 'Account username already exists.' });
+  }
+  db.staff.push({ username, passwordHash: hashPassword(password), role: 'viewer', createdAt: new Date().toISOString() });
+  saveStore();
+  res.status(201).json({ ok: true, username });
+});
+
+app.post('/api/admin/delete-viewer', requireSuperAdmin, (req, res) => {
+  const db = getDb();
+  const username = sanitizeUsername(req.body && req.body.username);
+  const before = (db.staff || []).length;
+  db.staff = (db.staff || []).filter((x) => x.username !== username);
+  if (db.staff.length === before) return res.status(404).json({ error: 'Viewer not found.' });
+  saveStore();
+  res.json({ ok: true, deleted: username });
+});
+
+app.post('/api/admin/change-password', requireSuperAdmin, (req, res) => {
   const db = getDb();
   const current = String((req.body && req.body.currentPassword) || '');
   const nextPass = String((req.body && req.body.newPassword) || '');

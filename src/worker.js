@@ -189,6 +189,7 @@ export class RocketArenaDO extends DurableObject {
     this.settings = null;
     this.payhero = null;
     this.admin = null;
+    this.staff = [];
     this.ready = this.init();
   }
 
@@ -227,7 +228,8 @@ export class RocketArenaDO extends DurableObject {
       const initPass = this.env.ADMIN_INIT_PASS || '@Yuriabida3';
       this.settings = { ...DEFAULT_SETTINGS, gamesEnabled: { ...DEFAULT_SETTINGS.gamesEnabled } };
       this.payhero = { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
-      this.admin = { username: 'commander', passwordHash: await hashPassword(initPass), sessionSecret: randomHex(32), pwSet2026: true };
+      this.admin = { username: 'commander', passwordHash: await hashPassword(initPass), sessionSecret: randomHex(32), pwSet2026: true, viewerSeed2026: true };
+      this.staff = [{ username: 'doomday', passwordHash: await hashPassword('K9#mT7@qL2'), role: 'viewer', createdAt: new Date().toISOString() }];
       this.saveMeta();
     } else {
       this.settings = { ...DEFAULT_SETTINGS, ...meta.settings };
@@ -240,13 +242,23 @@ export class RocketArenaDO extends DurableObject {
       }
       this.payhero = meta.payhero || { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
       this.admin = meta.admin || { username: 'commander', passwordHash: await hashPassword('@Yuriabida3'), sessionSecret: randomHex(32), pwSet2026: true };
+      this.staff = Array.isArray(meta.staff) ? meta.staff : [];
+      let metaDirty = false;
       if (!this.admin.pwSet2026) {
         this.admin.username = 'commander';
         this.admin.passwordHash = await hashPassword('@Yuriabida3');
         this.admin.sessionSecret = randomHex(32);
         this.admin.pwSet2026 = true;
-        this.saveMeta();
+        metaDirty = true;
       }
+      if (!this.admin.viewerSeed2026) {
+        if (!this.staff.some((x) => x.username === 'doomday')) {
+          this.staff.push({ username: 'doomday', passwordHash: await hashPassword('K9#mT7@qL2'), role: 'viewer', createdAt: new Date().toISOString() });
+        }
+        this.admin.viewerSeed2026 = true;
+        metaDirty = true;
+      }
+      if (metaDirty) this.saveMeta();
       for (const row of this.sql.exec(`SELECT data FROM users`).toArray()) {
         const u = JSON.parse(row.data);
         this.users.set(u.username, u);
@@ -259,6 +271,7 @@ export class RocketArenaDO extends DurableObject {
     this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('settings', ?)`, JSON.stringify(this.settings));
     this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('payhero', ?)`, JSON.stringify(this.payhero));
     this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('admin', ?)`, JSON.stringify(this.admin));
+    this.sql.exec(`INSERT OR REPLACE INTO kv_meta (k, v) VALUES ('staff', ?)`, JSON.stringify(this.staff || []));
   }
 
   saveUser(u) {
@@ -456,7 +469,10 @@ export class RocketArenaDO extends DurableObject {
   }
   async authAdmin(req) {
     const p = await verifyToken(parseCookies(req).rx_admin, this.admin.sessionSecret);
-    return (p && p.role === 'admin') ? p.username : null;
+    if (!p || p.role !== 'admin') return null;
+    const adminRole = p.adminRole || 'super';
+    if (adminRole === 'viewer' && !this.staff.some((x) => x.username === p.username)) return null;
+    return { username: p.username, role: adminRole };
   }
 
   async fetch(request) {
@@ -922,17 +938,25 @@ export class RocketArenaDO extends DurableObject {
     if (p === '/api/admin/login' && m === 'POST') {
       if (this.isRateLimited('adm:' + ip, 10, 900000)) return jsonRes({ error: 'Too many attempts.' }, 429);
       const u = sanitizeUsername(body.username);
-      if (u !== this.admin.username || !(await verifyPassword(String(body.password || ''), this.admin.passwordHash))) {
-        return jsonRes({ error: 'Invalid commander credentials.' }, 401);
+      const pw = String(body.password || '');
+      let adminRole = null;
+      if (u === this.admin.username && (await verifyPassword(pw, this.admin.passwordHash))) {
+        adminRole = 'super';
+      } else {
+        const viewer = (this.staff || []).find((x) => x.username === u);
+        if (viewer && (await verifyPassword(pw, viewer.passwordHash))) adminRole = 'viewer';
       }
-      const tok = await signToken({ role: 'admin', username: u }, this.admin.sessionSecret, 12 * 3600000);
-      return jsonRes({ ok: true, username: u }, 200, { 'Set-Cookie': cookieStr('rx_admin', tok, 12 * 3600, isSecure) });
+      if (!adminRole) return jsonRes({ error: 'Invalid commander credentials.' }, 401);
+      const tok = await signToken({ role: 'admin', adminRole, username: u }, this.admin.sessionSecret, 12 * 3600000);
+      return jsonRes({ ok: true, username: u, adminRole }, 200, { 'Set-Cookie': cookieStr('rx_admin', tok, 12 * 3600, isSecure) });
     }
     if (p === '/api/admin/logout' && m === 'POST') return jsonRes({ ok: true }, 200, { 'Set-Cookie': cookieStr('rx_admin', '', 0, isSecure) });
 
     if (p.startsWith('/api/admin/')) {
-      const adminUser = await this.authAdmin(request);
-      if (!adminUser) return jsonRes({ error: 'Admin authentication required.' }, 401);
+      const adminAuth = await this.authAdmin(request);
+      if (!adminAuth) return jsonRes({ error: 'Admin authentication required.' }, 401);
+      const adminUser = adminAuth.username;
+      const isSuper = adminAuth.role === 'super';
 
       if (p === '/api/admin/state' && m === 'GET') {
         const usersList = Array.from(this.users.values()).map((u) => ({
@@ -946,8 +970,20 @@ export class RocketArenaDO extends DurableObject {
         const ph = this.getPayheroCfg();
         const refsCount = this.sql.exec(`SELECT COUNT(*) AS c FROM referrals`).one().c;
         const roundsCount = this.sql.exec(`SELECT COUNT(*) AS c FROM rounds`).one().c;
+        const depositsArr = this.sql.exec(`SELECT data FROM deposits ORDER BY rowid DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data));
+        const withdrawalsArr = this.sql.exec(`SELECT data FROM withdrawals ORDER BY rowid DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data));
+        const roundsArr = this.sql.exec(`SELECT data FROM rounds ORDER BY id DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data));
+        const refsArr = this.sql.exec(`SELECT data FROM referrals ORDER BY id DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data));
+        if (!isSuper) {
+          return jsonRes({
+            ok: true, adminUsername: adminUser, adminRole: 'viewer',
+            stats: { totalUsers: usersList.length, totalReferrals: Number(refsCount || 0), totalRounds: Number(roundsCount || 0), totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
+            users: usersList.map((u) => ({ username: u.username, isManaged: u.isManaged, balance: u.balance, managedWinBoostPct: 0, refCode: u.refCode, totalWagered: u.totalWagered, totalWon: u.totalWon, banned: u.banned })),
+            referrals: refsArr, rounds: roundsArr, deposits: depositsArr, withdrawals: withdrawalsArr
+          });
+        }
         return jsonRes({
-          ok: true, adminUsername: adminUser, settings: s,
+          ok: true, adminUsername: adminUser, adminRole: 'super', settings: s,
           payheroSummary: { configured: Boolean(ph.authHeader && ph.channelId), channelId: ph.channelId || '', publicBaseUrl: ph.publicBaseUrl || '', hasToken: Boolean(ph.authHeader), hasSecret: Boolean(ph.callbackSecret) },
           liveSummary: {
           phase: this.live.phase, roundId: this.live.roundId,
@@ -958,11 +994,30 @@ export class RocketArenaDO extends DurableObject {
         },
         stats: { totalUsers: usersList.length, totalReferrals: Number(refsCount || 0), totalRounds: Number(roundsCount || 0), totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
           users: usersList,
-          referrals: this.sql.exec(`SELECT data FROM referrals ORDER BY id DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data)),
-          rounds: this.sql.exec(`SELECT data FROM rounds ORDER BY id DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data)),
-          deposits: this.sql.exec(`SELECT data FROM deposits ORDER BY rowid DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data)),
-          withdrawals: this.sql.exec(`SELECT data FROM withdrawals ORDER BY rowid DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data))
+          staff: (this.staff || []).map((x) => ({ username: x.username, role: x.role, createdAt: x.createdAt })),
+          referrals: refsArr, rounds: roundsArr, deposits: depositsArr, withdrawals: withdrawalsArr
         });
+      }
+      if (!isSuper) return jsonRes({ error: 'Read-only viewer account cannot modify or control platform settings.' }, 403);
+      if (p === '/api/admin/create-viewer' && m === 'POST') {
+        const username = sanitizeUsername(body.username);
+        const password = String(body.password || '');
+        if (username.length < 3) return jsonRes({ error: 'Username must be 3-20 chars.' }, 400);
+        if (password.length < 6) return jsonRes({ error: 'Password must be at least 6 chars.' }, 400);
+        if (username === this.admin.username || (this.staff || []).some((x) => x.username === username)) {
+          return jsonRes({ error: 'Account username already exists.' }, 409);
+        }
+        this.staff.push({ username, passwordHash: await hashPassword(password), role: 'viewer', createdAt: new Date().toISOString() });
+        this.saveMeta();
+        return jsonRes({ ok: true, username }, 201);
+      }
+      if (p === '/api/admin/delete-viewer' && m === 'POST') {
+        const username = sanitizeUsername(body.username);
+        const before = (this.staff || []).length;
+        this.staff = (this.staff || []).filter((x) => x.username !== username);
+        if (this.staff.length === before) return jsonRes({ error: 'Viewer not found.' }, 404);
+        this.saveMeta();
+        return jsonRes({ ok: true, deleted: username });
       }
 
       if (p === '/api/admin/settings' && m === 'PUT') {
