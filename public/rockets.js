@@ -63,6 +63,8 @@
       $('chkWheel').checked = g.wheel !== false;
       $('chkDice').checked = g.dice !== false;
       $('chkMines').checked = g.mines !== false;
+      $('maintenanceMode').checked = Boolean(s.maintenanceMode);
+      $('consentRequired').checked = s.consentRequired !== false;
 
       $('houseEdgePct').value = s.houseEdgePct ?? 4;
       $('minBet').value = s.minBet ?? 10;
@@ -74,6 +76,11 @@
       $('brandTagline').value = s.brandTagline || '';
       $('heroHeadline').value = s.heroHeadline || '';
       $('heroSubtext').value = s.heroSubtext || '';
+      $('heroCtaText').value = s.heroCtaText || 'Join & Claim Bonus';
+      $('lobbySectionTitle').value = s.lobbySectionTitle || 'Popular & Exclusive Games';
+      $('consentTitle').value = s.consentTitle || '';
+      $('consentBody').value = s.consentBody || '';
+      $('maintenanceMessage').value = s.maintenanceMessage || '';
       $('accentColor').value = s.accentColor || '#e51b24';
       $('goldColor').value = s.goldColor || '#ffd400';
       $('promoMessages').value = Array.isArray(s.promoMessages) ? s.promoMessages.join('\n') : '';
@@ -406,6 +413,13 @@
         brandTagline: $('brandTagline').value.trim(),
         heroHeadline: $('heroHeadline').value.trim(),
         heroSubtext: $('heroSubtext').value.trim(),
+        heroCtaText: $('heroCtaText').value.trim(),
+        lobbySectionTitle: $('lobbySectionTitle').value.trim(),
+        maintenanceMode: $('maintenanceMode').checked,
+        maintenanceMessage: $('maintenanceMessage').value.trim(),
+        consentRequired: $('consentRequired').checked,
+        consentTitle: $('consentTitle').value.trim(),
+        consentBody: $('consentBody').value.trim(),
         accentColor: $('accentColor').value,
         goldColor: $('goldColor').value,
         promoMessages: promos,

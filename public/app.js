@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_PACE = { base: 0.085, amp: 0.34, freq: 1.75, phi: 0.4, rampSec: 2.3 };
+  const DEFAULT_PACE = { base: 0.09, amp: 0.58, freq: 1.65, phi: 0.4, rampSec: 2.1 };
   let config = null;
   let user = null;
   let authMode = 'login';
@@ -132,7 +132,7 @@
   function clientMultAtElapsed(ms, pace) {
     const p = pace || DEFAULT_PACE;
     const sec = Math.max(0, ms / 1000);
-    const ramp = p.base * (0.95 * sec - 0.40 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
+    const ramp = p.base * (0.98 * sec - 0.24 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
     const wave = p.base * (p.amp / p.freq) * (Math.cos(p.phi) - Math.cos(p.freq * sec + p.phi));
     return Math.max(1.00, Math.floor(Math.exp(Math.max(0, ramp + wave)) * 100) / 100);
   }
@@ -220,6 +220,18 @@
     if ($('footerAgeBadge')) $('footerAgeBadge').textContent = (cfg.minAge || 18) + '+ PLAY RESPONSIBLY';
     if ($('footerCopy')) $('footerCopy').textContent = '© 2026 ' + (cfg.operatorName || cfg.brandName || 'ROCKET PRO') + '.';
     if ($('footerEmail')) $('footerEmail').textContent = cfg.supportEmail || 'support@rocketpro.local';
+    if ($('heroAuthBtn') && !user) $('heroAuthBtn').textContent = cfg.heroCtaText || 'Join & Claim Bonus';
+    if ($('lobbySectionTitle')) $('lobbySectionTitle').textContent = cfg.lobbySectionTitle || 'Popular & Exclusive Games';
+    if ($('authConsentAge')) $('authConsentAge').textContent = (cfg.minAge || 18) + '+';
+    if ($('consentModalTitle') && cfg.consentTitle) $('consentModalTitle').textContent = cfg.consentTitle;
+    if ($('consentModalBody') && cfg.consentBody) $('consentModalBody').textContent = cfg.consentBody;
+    if ($('maintenanceBanner')) {
+      $('maintenanceBanner').textContent = cfg.maintenanceMessage || 'Maintenance mode active.';
+      $('maintenanceBanner').classList.toggle('hidden', !cfg.maintenanceMode);
+    }
+    if (cfg.consentRequired !== false && !localStorage.getItem('rx_consent_v1') && $('consentModal')) {
+      $('consentModal').classList.remove('hidden');
+    }
 
     const ge = cfg.gamesEnabled || {};
     const tileMap = { rocket: 'tileRocket', wheel: 'tileWheel', dice: 'tileDice', mines: 'tileMines' };
@@ -310,12 +322,16 @@
       $('tabRegBtn').className = 'btn-gold';
       $('tabLoginBtn').className = 'btn-ghost';
       $('refInputWrap').classList.remove('hidden');
+      if ($('authConsentWrap')) $('authConsentWrap').classList.remove('hidden');
+      if ($('authConsentChk')) $('authConsentChk').required = true;
       $('authSubmitBtn').textContent = 'Create Account & Play';
     } else {
       $('authModalTitle').textContent = 'Pilot Log in';
       $('tabLoginBtn').className = 'btn-gold';
       $('tabRegBtn').className = 'btn-ghost';
       $('refInputWrap').classList.add('hidden');
+      if ($('authConsentWrap')) $('authConsentWrap').classList.add('hidden');
+      if ($('authConsentChk')) $('authConsentChk').required = false;
       $('authSubmitBtn').textContent = 'Log in & Enter';
     }
     $('authMsg').classList.add('hidden');
@@ -566,8 +582,11 @@
         if (nextMile > lastMilestone) { lastMilestone = nextMile; SFX.milestone(); }
         disp.textContent = currentMult.toFixed(2) + 'x';
         disp.className = 'mult-flying';
-        $('arenaStateTag').textContent = currentMult >= 3 ? 'OVERDRIVE' : 'IN FLIGHT';
-        $('arenaSubReadout').textContent = 'Mach ' + (1 + (currentMult - 1) * 0.65).toFixed(1) + ' • Altitude climbing';
+        const pNow = liveState.pace || DEFAULT_PACE;
+        const secNow = liveState.localFlightStart > 0 ? Math.max(0, (Date.now() - liveState.localFlightStart) / 1000) : 0;
+        const surgeFactor = Math.max(0.12, 0.98 - 0.24 * Math.exp(-secNow / pNow.rampSec) + pNow.amp * Math.sin(pNow.freq * secNow + pNow.phi));
+        $('arenaStateTag').textContent = currentMult >= 4 ? 'OVERDRIVE' : (surgeFactor > 1.18 ? 'TURBO SURGE' : (surgeFactor < 0.45 ? 'TENSE CLIMB' : 'IN FLIGHT'));
+        $('arenaSubReadout').textContent = 'Mach ' + (1 + (currentMult - 1) * 0.65 + surgeFactor * 0.4).toFixed(1) + (surgeFactor > 1.18 ? ' • Afterburner surge!' : (surgeFactor < 0.45 ? ' • Holding breath...' : ' • Altitude climbing'));
         $('countdownWrap').classList.add('hidden');
       } else if (liveState.phase === 'BETTING') {
         disp.textContent = 'READY';
@@ -591,7 +610,10 @@
       ctx.fillStyle = skyGlow;
       ctx.fillRect(0, 0, cssW, cssH);
 
-      const starSpeed = liveState.phase === 'FLYING' ? (0.18 + Math.min(2.1, (currentMult - 1) * 0.35)) : 0.025;
+      const pPace = liveState.pace || DEFAULT_PACE;
+      const secFly = (liveState.phase === 'FLYING' && liveState.localFlightStart > 0) ? Math.max(0, (Date.now() - liveState.localFlightStart) / 1000) : 0;
+      const liveSurge = liveState.phase === 'FLYING' ? Math.max(0.12, 0.98 - 0.24 * Math.exp(-secFly / pPace.rampSec) + pPace.amp * Math.sin(pPace.freq * secFly + pPace.phi)) : 0.5;
+      const starSpeed = liveState.phase === 'FLYING' ? (0.12 + (0.28 + Math.min(2.1, (currentMult - 1) * 0.32)) * (0.4 + liveSurge * 0.85)) : 0.025;
       stars.forEach((st) => {
         st.x -= starSpeed * st.s * dt;
         st.y += starSpeed * 0.38 * st.s * dt;
@@ -617,7 +639,7 @@
       const startX = 34; const startY = cssH - 24;
       const endX = startX + (cssW - 92) * progress;
       const endY = startY - (cssH - 92) * Math.pow(progress, 1.42);
-      const angle = liveState.phase === 'BETTING' ? -0.46 : -Math.atan2((startY - endY) * 1.28, Math.max(28, endX - startX));
+      const angle = liveState.phase === 'BETTING' ? -0.46 : (-Math.atan2((startY - endY) * 1.28, Math.max(28, endX - startX)) - (liveState.phase === 'FLYING' ? Math.min(0.14, Math.max(-0.04, (liveSurge - 0.8) * 0.11)) : 0));
 
       if (liveState.phase !== 'BETTING') {
         const grad = ctx.createLinearGradient(0, endY, 0, startY);
@@ -632,7 +654,7 @@
       }
 
       const rocketScale = cssW < 500 ? 1.25 : 1.55;
-      if (liveState.phase === 'FLYING') spawnExhaust(endX - Math.cos(angle) * 21 * rocketScale, endY - Math.sin(angle) * 21 * rocketScale, angle, 2, false);
+      if (liveState.phase === 'FLYING') spawnExhaust(endX - Math.cos(angle) * 21 * rocketScale, endY - Math.sin(angle) * 21 * rocketScale, angle, liveSurge > 1.15 ? 4 : (liveSurge < 0.45 ? 1 : 2), false);
       else if (liveState.phase === 'BETTING' && Math.random() < 0.42) spawnExhaust(endX - Math.cos(angle) * 19 * rocketScale, endY - Math.sin(angle) * 19 * rocketScale, angle, 1, true);
 
       for (let i = particles.length - 1; i >= 0; i--) {
@@ -1160,7 +1182,7 @@
     const endpoint = authMode === 'register' ? '/api/register' : '/api/login';
     const res = await fetch(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: $('authUser').value.trim(), password: $('authPass').value, refCode: $('authRef').value.trim() })
+      body: JSON.stringify({ username: $('authUser').value.trim(), password: $('authPass').value, refCode: $('authRef').value.trim(), acceptedConsent: authMode === 'register' ? Boolean($('authConsentChk') && $('authConsentChk').checked) : true })
     });
     const data = await res.json();
     if (!res.ok) {
@@ -1312,6 +1334,15 @@
   document.querySelectorAll('[data-legal]').forEach((btn) => btn.addEventListener('click', () => renderLegalDoc(btn.dataset.legal)));
   document.querySelectorAll('[data-legal-tab]').forEach((btn) => btn.addEventListener('click', () => renderLegalDoc(btn.dataset.legalTab)));
   $('closeLegalBtn').addEventListener('click', () => $('legalModal').classList.add('hidden'));
+  if ($('acceptConsentBtn')) {
+    $('acceptConsentBtn').addEventListener('click', () => {
+      localStorage.setItem('rx_consent_v1', new Date().toISOString());
+      $('consentModal').classList.add('hidden');
+    });
+  }
+  if ($('consentReadTermsBtn')) {
+    $('consentReadTermsBtn').addEventListener('click', () => openLegal('terms'));
+  }
 
   (async () => {
     updateSoundBtn();

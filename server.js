@@ -114,19 +114,17 @@ function requireAdmin(req, res, next) {
 
 function makePaceProfile() {
   return {
-    base: Number((0.072 + cryptoFloat01() * 0.036).toFixed(4)),
-    amp: Number((0.28 + cryptoFloat01() * 0.14).toFixed(3)),
-    freq: Number((1.35 + cryptoFloat01() * 1.05).toFixed(3)),
+    base: Number((0.068 + cryptoFloat01() * 0.058).toFixed(4)),
+    amp: Number((0.52 + cryptoFloat01() * 0.16).toFixed(3)),
+    freq: Number((1.15 + cryptoFloat01() * 1.35).toFixed(3)),
     phi: Number((cryptoFloat01() * Math.PI * 2).toFixed(3)),
-    rampSec: Number((1.8 + cryptoFloat01() * 1.4).toFixed(2))
+    rampSec: Number((1.4 + cryptoFloat01() * 1.8).toFixed(2))
   };
 }
-
-// Strictly monotonically increasing variable-speed multiplier for anticipation
 function multAtElapsed(ms, pace) {
   const p = pace || DEFAULT_PACE;
   const sec = Math.max(0, ms / 1000);
-  const ramp = p.base * (0.95 * sec - 0.40 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
+  const ramp = p.base * (0.98 * sec - 0.24 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
   const wave = p.base * (p.amp / p.freq) * (Math.cos(p.phi) - Math.cos(p.freq * sec + p.phi));
   return Math.max(1.00, Math.floor(Math.exp(Math.max(0, ramp + wave)) * 100) / 100);
 }
@@ -390,6 +388,13 @@ app.get('/api/config', (req, res) => {
     maxBet: Number(s.maxBet || 25000),
     maxWinCap: Number(s.maxWinCap || 250000),
     gamesEnabled: s.gamesEnabled || { rocket: true, wheel: true, dice: true, mines: true },
+    maintenanceMode: Boolean(s.maintenanceMode),
+    maintenanceMessage: s.maintenanceMessage || 'Scheduled platform maintenance in progress.',
+    heroCtaText: s.heroCtaText || 'Join & Claim Bonus',
+    lobbySectionTitle: s.lobbySectionTitle || 'Popular & Exclusive Games',
+    consentRequired: s.consentRequired !== false,
+    consentTitle: s.consentTitle || '18+ Responsible Play & Privacy Consent',
+    consentBody: s.consentBody || 'You must be 18+ years old to access KSH games and M-Pesa wallet features.',
     promoMessages: Array.isArray(s.promoMessages) ? s.promoMessages : [],
     recentCrashes: db.rounds.filter((r) => (r.game || 'ROCKET PRO') === 'ROCKET PRO').slice(-18).reverse().map((r) => r.crashAt),
     recentWins: getRecentWins(db)
@@ -1158,6 +1163,13 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   if (b.minBet !== undefined) s.minBet = Math.max(1, Math.min(10000, Number(b.minBet) || 10));
   if (b.maxBet !== undefined) s.maxBet = Math.max(s.minBet, Math.min(1000000, Number(b.maxBet) || 25000));
   if (b.maxWinCap !== undefined) s.maxWinCap = Math.max(100, Math.min(10000000, Number(b.maxWinCap) || 250000));
+  if (b.maintenanceMode !== undefined) s.maintenanceMode = Boolean(b.maintenanceMode);
+  if (b.maintenanceMessage !== undefined) s.maintenanceMessage = cleanText(b.maintenanceMessage, 180);
+  if (b.heroCtaText !== undefined) s.heroCtaText = cleanText(b.heroCtaText, 40) || 'Join & Claim Bonus';
+  if (b.lobbySectionTitle !== undefined) s.lobbySectionTitle = cleanText(b.lobbySectionTitle, 60) || 'Popular & Exclusive Games';
+  if (b.consentRequired !== undefined) s.consentRequired = Boolean(b.consentRequired);
+  if (b.consentTitle !== undefined) s.consentTitle = cleanText(b.consentTitle, 90);
+  if (b.consentBody !== undefined) s.consentBody = cleanText(b.consentBody, 320);
   if (b.gamesEnabled && typeof b.gamesEnabled === 'object') {
     s.gamesEnabled = {
       rocket: b.gamesEnabled.rocket !== false,
@@ -1205,6 +1217,7 @@ app.post('/api/admin/create-managed-user', requireAdmin, (req, res) => {
   if (username.length < 3) return res.status(400).json({ error: 'Username must be 3-20 letters, numbers, or underscores.' });
   if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
   if (db.users[username]) return res.status(409).json({ error: 'Username already exists.' });
+  if (!req.body || req.body.acceptedConsent !== true) return res.status(400).json({ error: 'Please accept the 18+ Terms & Consent form.' });
 
   let refCode = makeRefCode(username);
   while (findUserByRefCode(db, refCode)) refCode = makeRefCode(username);

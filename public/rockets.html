@@ -159,6 +159,8 @@
             <label class="toggle-tile"><input id="chkWheel" type="checkbox" /> Spin &amp; Win Wheel</label>
             <label class="toggle-tile"><input id="chkDice" type="checkbox" /> Six Dice</label>
             <label class="toggle-tile"><input id="chkMines" type="checkbox" /> Mystery Mines</label>
+            <label class="toggle-tile" style="border-color:var(--crimson);"><input id="maintenanceMode" type="checkbox" /> Maintenance Lockout</label>
+            <label class="toggle-tile"><input id="consentRequired" type="checkbox" /> 18+ Entry Consent Gate</label>
           </div>
           <div class="grid-4">
             <div><label for="houseEdgePct">House Edge (%)</label><input id="houseEdgePct" type="number" min="1" max="20" step="0.5" required /></div>
@@ -175,6 +177,8 @@
             <div><label for="brandTagline">Tagline</label><input id="brandTagline" type="text" maxlength="90" /></div>
             <div><label for="heroHeadline">Hero Headline</label><input id="heroHeadline" type="text" maxlength="90" /></div>
             <div><label for="heroSubtext">Hero Subtext</label><input id="heroSubtext" type="text" maxlength="160" /></div>
+            <div><label for="heroCtaText">Hero CTA Button</label><input id="heroCtaText" type="text" maxlength="40" /></div>
+            <div><label for="lobbySectionTitle">Lobby Heading</label><input id="lobbySectionTitle" type="text" maxlength="60" /></div>
             <div><label for="accentColor">Primary Crimson</label><input id="accentColor" type="color" /></div>
             <div><label for="goldColor">Gold CTA</label><input id="goldColor" type="color" /></div>
             <div><label for="refSignupBonus">Referral Welcome Bonus (KSH)</label><input id="refSignupBonus" type="number" min="0" max="100000" /></div>
@@ -194,6 +198,12 @@
           </div>
           <div style="margin-top:12px;">
             <label class="toggle-tile" style="margin-bottom:10px; max-width:260px;"><input id="referralsEnabled" type="checkbox" /> Enable Referral Program</label>
+            <div class="grid-2" style="margin-bottom:10px;">
+              <div><label for="consentTitle">18+ Consent Modal Title</label><input id="consentTitle" type="text" maxlength="90" /></div>
+              <div><label for="maintenanceMessage">Maintenance Banner Message</label><input id="maintenanceMessage" type="text" maxlength="180" /></div>
+            </div>
+            <label for="consentBody">18+ Consent Modal Text</label>
+            <textarea id="consentBody" style="margin-bottom:10px;"></textarea>
             <label for="promoMessages">Promo Ticker Messages (one per line)</label>
             <textarea id="promoMessages"></textarea>
           </div>

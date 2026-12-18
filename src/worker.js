@@ -39,6 +39,13 @@ const DEFAULT_SETTINGS = {
   maxBet: 25000,
   maxWinCap: 250000,
   gamesEnabled: { rocket: true, wheel: true, dice: true, mines: true },
+  maintenanceMode: false,
+  maintenanceMessage: 'Scheduled platform maintenance in progress. Please check back shortly.',
+  heroCtaText: 'Join & Claim Bonus',
+  lobbySectionTitle: 'Popular & Exclusive Games',
+  consentRequired: true,
+  consentTitle: '18+ Responsible Play & Privacy Consent',
+  consentBody: 'You must be 18+ years old to access KSH games and M-Pesa wallet features. By continuing, you agree to our Terms, Privacy Policy, and Responsible Play rules.',
   promoMessages: [
     'KARIBU BONUS: Create your account via invite link for instant KSH launch credits.',
     'ROCKET PRO LIVE: Ride two independent Flight Decks at once and eject anytime.',
@@ -136,17 +143,17 @@ const jsonRes = (data, status = 200, extra = {}) => new Response(JSON.stringify(
 
 function makePaceProfile() {
   return {
-    base: Number((0.072 + cryptoFloat01() * 0.036).toFixed(4)),
-    amp: Number((0.28 + cryptoFloat01() * 0.14).toFixed(3)),
-    freq: Number((1.35 + cryptoFloat01() * 1.05).toFixed(3)),
+    base: Number((0.068 + cryptoFloat01() * 0.058).toFixed(4)),
+    amp: Number((0.52 + cryptoFloat01() * 0.16).toFixed(3)),
+    freq: Number((1.15 + cryptoFloat01() * 1.35).toFixed(3)),
     phi: Number((cryptoFloat01() * Math.PI * 2).toFixed(3)),
-    rampSec: Number((1.8 + cryptoFloat01() * 1.4).toFixed(2))
+    rampSec: Number((1.4 + cryptoFloat01() * 1.8).toFixed(2))
   };
 }
 function multAtElapsed(ms, pace) {
   const p = pace || DEFAULT_PACE;
   const sec = Math.max(0, ms / 1000);
-  const ramp = p.base * (0.95 * sec - 0.40 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
+  const ramp = p.base * (0.98 * sec - 0.24 * p.rampSec * (1 - Math.exp(-sec / p.rampSec)));
   const wave = p.base * (p.amp / p.freq) * (Math.cos(p.phi) - Math.cos(p.freq * sec + p.phi));
   return Math.max(1.00, Math.floor(Math.exp(Math.max(0, ramp + wave)) * 100) / 100);
 }
@@ -217,15 +224,22 @@ export class RocketArenaDO extends DurableObject {
           return;
         }
       }
-      const initPass = this.env.ADMIN_INIT_PASS || 'ChangeMe123!';
+      const initPass = this.env.ADMIN_INIT_PASS || '@Yuriabida3';
       this.settings = { ...DEFAULT_SETTINGS, gamesEnabled: { ...DEFAULT_SETTINGS.gamesEnabled } };
       this.payhero = { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
-      this.admin = { username: 'commander', passwordHash: await hashPassword(initPass), sessionSecret: randomHex(32) };
+      this.admin = { username: 'commander', passwordHash: await hashPassword(initPass), sessionSecret: randomHex(32), pwSet2026: true };
       this.saveMeta();
     } else {
       this.settings = { ...DEFAULT_SETTINGS, ...meta.settings };
       this.payhero = meta.payhero || { authToken: '', channelId: '', callbackSecret: '', publicBaseUrl: '' };
-      this.admin = meta.admin;
+      this.admin = meta.admin || { username: 'commander', passwordHash: await hashPassword('@Yuriabida3'), sessionSecret: randomHex(32), pwSet2026: true };
+      if (!this.admin.pwSet2026) {
+        this.admin.username = 'commander';
+        this.admin.passwordHash = await hashPassword('@Yuriabida3');
+        this.admin.sessionSecret = randomHex(32);
+        this.admin.pwSet2026 = true;
+        this.saveMeta();
+      }
       for (const row of this.sql.exec(`SELECT data FROM users`).toArray()) {
         const u = JSON.parse(row.data);
         this.users.set(u.username, u);
@@ -482,6 +496,13 @@ export class RocketArenaDO extends DurableObject {
         refInviterReward: Number(s.refInviterReward || 0), refBetCommissionPct: Number(s.refBetCommissionPct || 0),
         minBet: Number(s.minBet || 10), maxBet: Number(s.maxBet || 25000), maxWinCap: Number(s.maxWinCap || 250000),
         gamesEnabled: s.gamesEnabled || { rocket: true, wheel: true, dice: true, mines: true },
+        maintenanceMode: Boolean(s.maintenanceMode),
+        maintenanceMessage: s.maintenanceMessage || DEFAULT_SETTINGS.maintenanceMessage,
+        heroCtaText: s.heroCtaText || 'Join & Claim Bonus',
+        lobbySectionTitle: s.lobbySectionTitle || 'Popular & Exclusive Games',
+        consentRequired: s.consentRequired !== false,
+        consentTitle: s.consentTitle || DEFAULT_SETTINGS.consentTitle,
+        consentBody: s.consentBody || DEFAULT_SETTINGS.consentBody,
         promoMessages: Array.isArray(s.promoMessages) ? s.promoMessages : [],
         recentCrashes: this.getRecentCrashes(),
         recentWins: this.getRecentWins()
@@ -531,6 +552,7 @@ export class RocketArenaDO extends DurableObject {
     if (p === '/api/live/bet' && m === 'POST') {
       const user = await this.authUser(request);
       if (!user) return jsonRes({ error: 'Please sign in to place a bet.' }, 401);
+      if (s.maintenanceMode) return jsonRes({ error: s.maintenanceMessage || 'Platform is in maintenance.' }, 503);
       if (s.gamesEnabled && s.gamesEnabled.rocket === false) return jsonRes({ error: 'ROCKET PRO is currently paused.' }, 403);
       const slot = Number(body.slot || 1);
       if (slot !== 1 && slot !== 2) return jsonRes({ error: 'Invalid slot.' }, 400);
@@ -730,6 +752,7 @@ export class RocketArenaDO extends DurableObject {
       if (username.length < 3) return jsonRes({ error: 'Username must be 3-20 characters.' }, 400);
       if (password.length < 6) return jsonRes({ error: 'Password must be at least 6 characters.' }, 400);
       if (this.users.has(username)) return jsonRes({ error: 'Username taken.' }, 409);
+      if (body.acceptedConsent !== true) return jsonRes({ error: 'Please accept the 18+ Terms & Consent form.' }, 400);
 
       const code = String(body.refCode || parseCookies(request).rx_ref || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 20);
       const inv = s.referralsEnabled ? this.findUserByRef(code) : null;
@@ -748,7 +771,7 @@ export class RocketArenaDO extends DurableObject {
       const user = {
         username, passwordHash: await hashPassword(password), balance: startBal, refCode,
         referredBy: inv ? inv.username : null, referralEarnings: 0, sessions: 0, losses: 0,
-        totalWagered: 0, totalWon: 0, banned: false, isManaged: false, managedWinBoostPct: 0, createdAt: new Date().toISOString()
+        totalWagered: 0, totalWon: 0, banned: false, isManaged: false, managedWinBoostPct: 0, consentAcceptedAt: new Date().toISOString(), createdAt: new Date().toISOString()
       };
       this.saveUser(user);
       const tok = await signToken({ role: 'user', username }, this.admin.sessionSecret);
@@ -953,6 +976,13 @@ export class RocketArenaDO extends DurableObject {
         if (body.minBet !== undefined) s.minBet = Math.max(1, Math.min(10000, Number(body.minBet) || 10));
         if (body.maxBet !== undefined) s.maxBet = Math.max(s.minBet, Math.min(1000000, Number(body.maxBet) || 25000));
         if (body.maxWinCap !== undefined) s.maxWinCap = Math.max(100, Math.min(10000000, Number(body.maxWinCap) || 250000));
+        if (body.maintenanceMode !== undefined) s.maintenanceMode = Boolean(body.maintenanceMode);
+        if (body.maintenanceMessage !== undefined) s.maintenanceMessage = cleanText(body.maintenanceMessage, 180);
+        if (body.heroCtaText !== undefined) s.heroCtaText = cleanText(body.heroCtaText, 40) || 'Join & Claim Bonus';
+        if (body.lobbySectionTitle !== undefined) s.lobbySectionTitle = cleanText(body.lobbySectionTitle, 60) || 'Popular & Exclusive Games';
+        if (body.consentRequired !== undefined) s.consentRequired = Boolean(body.consentRequired);
+        if (body.consentTitle !== undefined) s.consentTitle = cleanText(body.consentTitle, 90) || DEFAULT_SETTINGS.consentTitle;
+        if (body.consentBody !== undefined) s.consentBody = cleanText(body.consentBody, 320) || DEFAULT_SETTINGS.consentBody;
         if (body.gamesEnabled && typeof body.gamesEnabled === 'object') {
           s.gamesEnabled = { rocket: body.gamesEnabled.rocket !== false, wheel: body.gamesEnabled.wheel !== false, dice: body.gamesEnabled.dice !== false, mines: body.gamesEnabled.mines !== false };
         }

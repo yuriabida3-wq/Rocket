@@ -74,6 +74,7 @@
     </div>
   </div>
 
+  <div id="maintenanceBanner" class="hidden" style="width:100%;max-width:960px;background:#3a1118;border:1px solid #ff4d5e;color:#ffd9de;padding:10px 14px;border-radius:10px;margin:8px auto 0;font-size:0.84rem;font-weight:700;text-align:center;"></div>
   <main class="main-stage">
     <section id="refInviteBanner" class="panel hidden" style="border-color:var(--accent-gold);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
       <div>
@@ -166,7 +167,7 @@
 
       <div class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <strong style="font-size:0.95rem;">Popular &amp; Exclusive Games</strong>
+          <strong id="lobbySectionTitle" style="font-size:0.95rem;">Popular &amp; Exclusive Games</strong>
           <span style="font-size:0.72rem;color:var(--accent-gold);" id="capBadge">Max Payout: 100,000</span>
         </div>
         <div class="games-grid">
@@ -358,6 +359,10 @@
         <div><label class="field-label" for="authUser">Username</label><input id="authUser" type="text" minlength="3" maxlength="24" required></div>
         <div><label class="field-label" for="authPass">Password</label><input id="authPass" type="password" minlength="6" required></div>
         <div id="refInputWrap" class="hidden"><label class="field-label" for="authRef">Referral Code (Optional)</label><input id="authRef" type="text" maxlength="20"></div>
+        <label id="authConsentWrap" class="hidden" style="display:flex;align-items:flex-start;gap:8px;font-size:0.76rem;color:#c9d1e4;line-height:1.4;cursor:pointer;">
+          <input id="authConsentChk" type="checkbox" style="width:auto;margin-top:3px;accent-color:var(--accent-gold);">
+          <span>I confirm I am <strong id="authConsentAge">18+</strong>, accept the <button type="button" class="legal-link-btn" data-legal="terms" style="padding:0;text-decoration:underline;">Terms</button> &amp; <button type="button" class="legal-link-btn" data-legal="privacy" style="padding:0;text-decoration:underline;">Privacy Policy</button>, and consent to M-Pesa wallet prompts.</span>
+        </label>
         <button type="submit" id="authSubmitBtn" class="btn-launch" style="padding:11px;">Log in &amp; Play</button>
       </form>
       <div id="authMsg" class="status-bar err hidden"></div>
@@ -397,6 +402,10 @@
             <button type="button" class="chip-btn" data-target="depAmount" data-val="1000">1,000</button>
             <button type="button" class="chip-btn" data-target="depAmount" data-val="5000">5,000</button>
           </div>
+          <label style="display:flex;align-items:flex-start;gap:8px;font-size:0.76rem;color:#c9d1e4;line-height:1.35;cursor:pointer;">
+            <input id="stkConsentChk" type="checkbox" required style="width:auto;margin-top:2px;accent-color:var(--accent-gold);">
+            <span>I authorize this M-Pesa STK Push payment for the KSH amount above and accept the wallet deposit terms.</span>
+          </label>
           <button type="submit" id="stkSubmitBtn" class="btn-gold" style="padding:11px;">Send M-Pesa Prompt</button>
         </form>
         <div id="stkStatusBox" class="status-bar hidden"></div>
@@ -474,6 +483,20 @@
         <button type="button" class="chip-btn" data-legal-tab="referrals">Referrals</button>
       </div>
       <div id="legalBody" class="legal-body"></div>
+    </div>
+  </div>
+
+  <!-- 18+ ENTRY & PRIVACY CONSENT MODAL -->
+  <div id="consentModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="18+ Consent">
+    <div class="modal-card" style="max-width:440px;">
+      <div class="modal-head">
+        <h2 id="consentModalTitle">18+ Responsible Play &amp; Privacy Consent</h2>
+      </div>
+      <p id="consentModalBody" style="font-size:0.84rem;color:#c9d1e4;line-height:1.5;margin-bottom:14px;">You must be 18+ years old to access KSH games and M-Pesa wallet features. By continuing, you agree to our Terms, Privacy Policy, and Responsible Play rules.</p>
+      <div style="display:grid;gap:8px;">
+        <button type="button" id="acceptConsentBtn" class="btn-gold" style="padding:12px;">I Confirm I Am 18+ &amp; Agree</button>
+        <button type="button" id="consentReadTermsBtn" class="btn-ghost" data-legal="terms">Read Terms &amp; Privacy</button>
+      </div>
     </div>
   </div>
 
