@@ -294,7 +294,7 @@
     if (config) {
       $('refProgramDesc').textContent =
         `Share your ${config.brandName} link: invited friends get +KSH ${config.refSignupBonus} bonus, ` +
-        `and you earn +KSH ${config.refInviterReward} per signup + ${config.refBetCommissionPct}% wager commission.`;
+        `and you earn +KSH ${config.refInviterReward} per signup + ${config.refBetCommissionPct}% wager commission (strictly play-only; non-withdrawable).`;
     }
     const tbody = $('refTableBody');
     tbody.textContent = '';
@@ -1302,7 +1302,8 @@
     const docs = {
       terms: ['Terms of Service — ' + brand, [
         ['1. Operator & Eligibility', op + ' operates ' + brand + ' (' + lic + '). Access is restricted to users aged ' + age + '+.'],
-        ['2. Wallet & Settlements', 'Deposits via M-Pesa STK Push credit once confirmed. Withdrawals are reviewed manually. All game rounds settle server-side.']
+        ['2. Wallet & Settlements', 'Deposits via M-Pesa STK Push credit once confirmed. Withdrawals are reviewed manually. All game rounds settle server-side.'],
+        ['3. Non-Withdrawable Referral Funds', 'Strict Policy: Any bonus funds, signup rewards, or commissions earned through referrals are strictly play-only credits intended solely for gameplay. Direct withdrawal of referral money is strictly prohibited, and violating or abusing the referral program results in forfeiture of bonus balances and account suspension.']
       ]],
       privacy: ['Privacy & Cookie Policy', [
         ['1. Data Collected', 'Username, salted password hash, KSH transactions, round history, and referral attribution.'],
@@ -1316,7 +1317,9 @@
         ['1. Play Responsibly', 'Set clear KSH limits and use Auto Eject targets. Support: ' + mail + '.']
       ]],
       referrals: ['Referral Rules', [
-        ['1. Branded Invites', 'Invited friends receive +KSH ' + refBonus + '; inviters earn +KSH ' + refInv + ' plus ' + refComm + '% wager commission.']
+        ['1. Branded Invites', 'Invited friends receive +KSH ' + refBonus + '; inviters earn +KSH ' + refInv + ' plus ' + refComm + '% wager commission.'],
+        ['2. Strict Play-Only Policy (No Withdrawals)', 'All referral rewards, welcome bonuses, and invite commissions may ONLY be used to place bets and play games on the platform. Referral funds are strictly non-withdrawable and may not be cashed out to M-Pesa.'],
+        ['3. Anti-Abuse Enforcement', 'Self-referrals, duplicate accounts, automated signups, or attempts to extract referral bonus money without genuine play are strictly prohibited and may lead to permanent account suspension and balance forfeiture.']
       ]]
     };
 
@@ -1341,7 +1344,7 @@
     });
   }
   if ($('consentReadTermsBtn')) {
-    $('consentReadTermsBtn').addEventListener('click', () => openLegal('terms'));
+    $('consentReadTermsBtn').addEventListener('click', () => renderLegalDoc('terms'));
   }
 
   (async () => {
@@ -1378,7 +1381,7 @@
         if (d.valid) {
           $('refInviteBanner').classList.remove('hidden');
           $('refBannerTitle').textContent = `${d.brandName} Official Invite (${d.code})`;
-          $('refBannerBody').textContent = `Invited by ${d.inviter} — Join now for +KSH ${d.refSignupBonus} welcome bonus.`;
+          $('refBannerBody').textContent = `Invited by ${d.inviter} — Join now for +KSH ${d.refSignupBonus} play-only welcome bonus (strictly for games; non-withdrawable).`;
         }
       } catch (_) {}
     }

@@ -370,6 +370,7 @@ app.get('/r/:code', (req, res) => {
   <p>${desc}</p>
   <div class="bonus">${inviter ? `Invited by ${escapeHtml(inviter.username)} • +KSH ${bonus} Welcome Bonus` : 'Invalid or expired invite code — join directly!'}</div>
   <a class="cta" href="/?ref=${encodeURIComponent(code)}">Claim Invite &amp; Play</a>
+  <p style="margin:12px 0 0;font-size:11px;color:#98a4bd;line-height:1.4;">Strict Policy: Referral bonus credits are strictly for playing games only and cannot be withdrawn.</p>
 </div></body></html>`);
 });
 
