@@ -260,6 +260,7 @@
   }
 
   function renderUser() {
+    if ($('walletUserTag')) $('walletUserTag').textContent = user ? ('• @' + user.username) : '';
     if (!user) {
       $('balanceVal').textContent = '0.00';
       if ($('walletPill')) $('walletPill').classList.add('hidden');
@@ -654,7 +655,33 @@
     requestAnimationFrame(renderCanvasLoop);
   }
 
-  async function syncLiveState() {
+  function renderLiveBets(list = []) {
+    const body = $('liveBetsBody');
+    const cnt = $('liveBetsCount');
+    if (!body) return;
+    if (cnt) cnt.textContent = list.length + ' active';
+    body.textContent = '';
+    if (!list.length) {
+      const tr = document.createElement('tr'); const td = document.createElement('td');
+      td.colSpan = 4; td.style.color = '#8b91a7'; td.textContent = 'No bets placed in current flight yet.';
+      tr.appendChild(td); body.appendChild(tr); return;
+    }
+    list.forEach((b) => {
+      const tr = document.createElement('tr');
+      const cx = b.state === 'won' ? (Number(b.cashedOutAt).toFixed(2) + 'x') : (b.state === 'lost' ? 'Crashed' : 'Flying');
+      const pay = b.state === 'won' ? ('+KSH ' + Number(b.winAmount).toFixed(0)) : '-';
+      [b.player, 'KSH ' + Number(b.amount).toFixed(0), cx, pay].forEach((txt, idx) => {
+        const td = document.createElement('td'); td.textContent = txt;
+        if (idx === 3 && b.state === 'won') td.style.color = 'var(--win-green)';
+        if (idx === 2 && b.state === 'lost') td.style.color = 'var(--loss-red)';
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+  }
+
+  async function syncLiveState(force = false) {
+    if (!force && document.hidden) return;
     try {
       const res = await fetch('/api/live/state');
       if (!res.ok) return;
@@ -672,6 +699,7 @@
       if (st.phase === 'FLYING') liveState.localFlightStart = Date.now() - (st.elapsedMs || 0);
       else if (st.phase === 'BETTING') liveState.localBettingEnd = Date.now() + (st.countdownMs || 0);
       if (st.recentWins) recentWins = st.recentWins;
+      if (st.liveBets) renderLiveBets(st.liveBets);
 
       const arenaEl = document.querySelector('.arena');
       if (st.phase !== prevPhase && arenaEl) {
@@ -1307,7 +1335,8 @@
       }
     } catch (_) {}
 
-    await syncLiveState();
-    setInterval(syncLiveState, 1100);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncLiveState(true); });
+    await syncLiveState(true);
+    setInterval(() => syncLiveState(false), 1100);
   })();
 })();

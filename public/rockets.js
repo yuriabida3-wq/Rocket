@@ -57,7 +57,11 @@
     }
     if (ph) {
       $('phChannelId').value = ph.channelId || '';
-      $('phPublicUrl').value = ph.publicBaseUrl || '';
+      $('phPublicUrl').value = ph.publicBaseUrl || window.location.origin;
+      if ($('phCallbackDisplay')) {
+        const base = (ph.publicBaseUrl || window.location.origin).replace(/\/+$/, '');
+        $('phCallbackDisplay').value = base + '/api/webhooks/payhero';
+      }
       $('phBadge').textContent = ph.configured ? 'Live Connected' : 'Not Configured';
       $('phBadge').style.background = ph.configured ? '#16c784' : '#e51b24';
       $('phBadge').style.color = ph.configured ? '#071710' : '#fff';
@@ -130,7 +134,23 @@
     const d = await res.json().catch(() => ({}));
     if (!res.ok) return showStatus($('wdAdminMsg'), d.error || 'Failed.', 'err');
     showStatus($('wdAdminMsg'), `Withdrawal ${id} marked ${d.withdrawal.status}.`, 'ok');
-    loadState();
+    if ($('copyPhUrlBtn')) {
+    $('copyPhUrlBtn').addEventListener('click', async () => {
+      const val = $('phCallbackDisplay').value;
+      try { await navigator.clipboard.writeText(val); } catch (_) { $('phCallbackDisplay').select(); document.execCommand('copy'); }
+      showStatus($('phMsg'), 'Copied Callback URL: ' + val, 'ok');
+    });
+  }
+  if ($('testPhBtn')) {
+    $('testPhBtn').addEventListener('click', async () => {
+      showStatus($('phMsg'), 'Testing PayHero gateway...', 'ok');
+      const res = await fetch('/api/admin/payhero/test', { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      showStatus($('phMsg'), res.ok ? d.message : (d.error || 'Connection test failed.'), res.ok ? 'ok' : 'err');
+    });
+  }
+
+  loadState();
   }
 
   function renderDeposits(list = []) {

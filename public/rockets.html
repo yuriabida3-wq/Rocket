@@ -91,12 +91,22 @@
 
       <section class="card">
         <h2>PayHero Kenya M-Pesa Gateway <span id="phBadge" class="badge">Not Configured</span></h2>
+        <div style="margin-bottom:12px;">
+          <label for="phCallbackDisplay">Your PayHero Callback URL (Copy &amp; Paste into PayHero Dashboard)</label>
+          <div style="display:flex;gap:8px;">
+            <input id="phCallbackDisplay" type="text" readonly />
+            <button id="copyPhUrlBtn" type="button" class="btn btn-ghost btn-sm" style="flex-shrink:0;">Copy URL</button>
+          </div>
+        </div>
         <form id="payheroForm" class="grid-2">
           <div><label for="phChannelId">PayHero Channel ID</label><input id="phChannelId" type="text" placeholder="e.g. 133" /></div>
           <div><label for="phPublicUrl">Public Callback Base URL (HTTPS)</label><input id="phPublicUrl" type="url" placeholder="https://your-domain.com" /></div>
           <div><label for="phAuthToken">Basic Auth Token or user:pass (leave blank to keep current)</label><input id="phAuthToken" type="password" placeholder="Base64 token or username:password" autocomplete="off" /></div>
           <div><label for="phCallbackSecret">Webhook Secret (optional, leave blank to keep current)</label><input id="phCallbackSecret" type="password" placeholder="Random webhook secret" autocomplete="off" /></div>
-          <div><button type="submit" class="btn btn-gold">Save PayHero Config</button></div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-gold">Save PayHero Config</button>
+            <button id="testPhBtn" type="button" class="btn btn-green">Test PayHero Connection</button>
+          </div>
         </form>
         <div id="phMsg" class="status"></div>
       </section>
@@ -177,6 +187,7 @@
               <option value="setBalance">Set Exact KSH Balance</option>
               <option value="setWinBoost">Set Success Boost % (Managed)</option>
               <option value="setRefCode">Change Referral Code</option>
+              <option value="resetPassword">Reset Player Password</option>
               <option value="toggleBan">Freeze / Unfreeze Account</option>
             </select>
           </div>

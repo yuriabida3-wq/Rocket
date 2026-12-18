@@ -452,18 +452,18 @@ app.get('/api/live/state', (req, res) => {
     }
   }
 
+  const liveBets = Array.from(liveEngine.activeBets.values()).slice(0, 20).map((b) => ({
+    player: maskUsername(b.username), amount: b.amount,
+    state: b.settled ? (b.result === 'won' ? 'won' : 'lost') : 'active',
+    cashedOutAt: b.cashedOutAt || null, winAmount: b.winAmount || 0
+  }));
   res.json({
-    phase: liveEngine.phase,
-    roundId: liveEngine.roundId,
-    mult,
+    phase: liveEngine.phase, roundId: liveEngine.roundId, mult,
     crashAt: liveEngine.phase === 'CRASHED' ? liveEngine.crashAt : null,
     elapsedMs: liveEngine.phase === 'FLYING' ? Math.max(0, now - liveEngine.flightStartedAt) : 0,
-    countdownMs,
-    pace: liveEngine.pace,
+    countdownMs, pace: liveEngine.pace,
     recentCrashes: db.rounds.filter((r) => (r.game || 'ROCKET PRO') === 'ROCKET PRO').slice(-18).reverse().map((r) => r.crashAt),
-    recentWins: getRecentWins(db),
-    balance,
-    slots
+    recentWins: getRecentWins(db), liveBets, balance, slots
   });
 });
 
@@ -1151,6 +1151,18 @@ app.put('/api/admin/settings', requireAdmin, (req, res) => {
   res.json({ ok: true, settings: s });
 });
 
+app.post('/api/admin/payhero/test', requireAdmin, async (req, res) => {
+  const cfg = getPayheroConfig(getDb());
+  if (!cfg.authHeader || !cfg.channelId) return res.status(400).json({ error: 'Save Channel ID and Auth Token first.' });
+  try {
+    const r = await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference=TEST_PING_CHECK', {
+      headers: { Authorization: cfg.authHeader, Accept: 'application/json' }
+    });
+    if (r.status === 401 || r.status === 403) return res.status(400).json({ error: 'PayHero rejected your Basic Auth credentials (401/403).' });
+    res.json({ ok: true, message: 'PayHero gateway reachable & credentials accepted! Channel ID: ' + cfg.channelId });
+  } catch (_) { res.status(502).json({ error: 'Network error reaching PayHero API.' }); }
+});
+
 app.put('/api/admin/payhero', requireAdmin, (req, res) => {
   const db = getDb();
   const b = req.body || {};
@@ -1209,6 +1221,10 @@ app.post('/api/admin/user-action', requireAdmin, (req, res) => {
     user.balance = roundKsh(Math.max(0, user.balance + (Number(req.body.value) || 0)));
   } else if (action === 'toggleBan') {
     user.banned = !user.banned;
+  } else if (action === 'resetPassword') {
+    const np = String(req.body.value || '');
+    if (np.length < 6) return res.status(400).json({ error: 'New password must be at least 6 chars.' });
+    user.passwordHash = hashPassword(np);
   } else if (action === 'setWinBoost') {
     if (!user.isManaged) return res.status(400).json({ error: 'Success boost can only be adjusted on admin-managed accounts.' });
     user.managedWinBoostPct = Math.max(0, Math.min(90, Number(req.body.value) || 0));

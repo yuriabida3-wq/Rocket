@@ -141,6 +141,16 @@
       </div>
 
       <div id="gameStatus" class="status-bar">Live session active — sign in or join to launch Deck 1 &amp; Deck 2.</div>
+      <div style="margin-top:8px;border-top:1px solid #262e45;padding-top:8px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <span style="font-size:0.7rem;font-weight:800;color:var(--accent-gold);text-transform:uppercase;">Live Flight Deck Feed</span>
+          <span id="liveBetsCount" style="font-size:0.7rem;color:var(--text-muted);">0 active</span>
+        </div>
+        <div style="max-height:115px;overflow-y:auto;">
+          <table><thead><tr><th>Pilot</th><th>Stake</th><th>Cashout</th><th>Payout</th></tr></thead>
+          <tbody id="liveBetsBody"><tr><td colspan="4" style="color:var(--text-muted);">Waiting for round bets...</td></tr></tbody></table>
+        </div>
+      </div>
     </section>
 
     <!-- VIEW 2: ARCADE LOBBY -->
@@ -358,7 +368,7 @@
   <div id="refModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Wallet and Referrals">
     <div class="modal-card" style="max-width:540px;">
       <div class="modal-head">
-        <h2>KSH Wallet &amp; Referrals</h2>
+        <h2>KSH Wallet <span id="walletUserTag" style="font-size:0.76rem;color:var(--accent-gold);font-weight:700;"></span></h2>
         <button type="button" id="closeRefBtn" class="close-x" aria-label="Close">&times;</button>
       </div>
       <div class="wallet-tabs">

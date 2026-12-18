@@ -514,12 +514,17 @@ export class RocketArenaDO extends DurableObject {
           else if (q) slots[sNum] = { state: 'queued', amount: q.amount, autoCashout: q.autoCashout || 0 };
         }
       }
+      const liveBets = Array.from(this.live.activeBets.values()).slice(0, 20).map((b) => ({
+        player: maskUsername(b.username), amount: b.amount,
+        state: b.settled ? (b.result === 'won' ? 'won' : 'lost') : 'active',
+        cashedOutAt: b.cashedOutAt || null, winAmount: b.winAmount || 0
+      }));
       return jsonRes({
         phase: this.live.phase, roundId: this.live.roundId, mult,
         crashAt: this.live.phase === 'CRASHED' ? this.live.crashAt : null,
         elapsedMs: this.live.phase === 'FLYING' ? Math.max(0, now - this.live.flightStartedAt) : 0,
         countdownMs, pace: this.live.pace, recentCrashes: this.getRecentCrashes(),
-        recentWins: this.getRecentWins(), balance: user ? roundKsh(user.balance) : null, slots
+        recentWins: this.getRecentWins(), liveBets, balance: user ? roundKsh(user.balance) : null, slots
       });
     }
 
@@ -829,13 +834,17 @@ export class RocketArenaDO extends DurableObject {
       if (!row.length) return jsonRes({ ok: true, ignored: true });
       const tx = JSON.parse(row[0].data);
       if (tx.credited) return jsonRes({ ok: true, alreadyProcessed: true });
-      if (body.status === true) {
+      const stStr = String(r.Status || r.woocommerce_payment_status || '').toUpperCase();
+      const rc = r.ResultCode !== undefined ? Number(r.ResultCode) : (body.status === true ? 0 : 1);
+      const isSuccess = (body.status === true && rc === 0) || ['COMPLETED', 'SUCCESS'].includes(stStr);
+      const isFailed = body.status === false || rc !== 0 || ['FAILED', 'CANCELLED'].includes(stStr);
+      if (isSuccess) {
         const verified = await this.queryPayheroStatus(cfg, tx.payheroReference || tx.externalReference);
         const verifiedOk = verified ? String(verified.status || '').toUpperCase() === 'SUCCESS' : Boolean(cfg.callbackSecret);
         if (verifiedOk && Number(r.Amount || tx.amount) >= tx.amount) {
           this.finalizeDeposit(tx, r.MPESA_Reference || r.Transaction_Reference || (verified && verified.provider_reference));
         }
-      } else if (body.status === false && tx.status === 'PENDING') {
+      } else if (isFailed && tx.status === 'PENDING') {
         tx.status = 'FAILED';
         this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, tx.externalReference, tx.username, JSON.stringify(tx));
       }
@@ -935,6 +944,20 @@ export class RocketArenaDO extends DurableObject {
         return jsonRes({ ok: true, settings: s });
       }
 
+      if (p === '/api/admin/payhero/test' && m === 'POST') {
+        const cfg = this.getPayheroCfg();
+        if (!cfg.authHeader || !cfg.channelId) return jsonRes({ error: 'Save Channel ID and Auth Token first.' }, 400);
+        try {
+          const r = await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference=TEST_PING_CHECK', {
+            headers: { Authorization: cfg.authHeader, Accept: 'application/json' }
+          });
+          if (r.status === 401 || r.status === 403) return jsonRes({ error: 'PayHero rejected your Basic Auth credentials (401/403).' }, 400);
+          return jsonRes({ ok: true, message: 'PayHero gateway reachable & credentials accepted! Channel ID: ' + cfg.channelId });
+        } catch (_) {
+          return jsonRes({ error: 'Network error reaching PayHero API.' }, 502);
+        }
+      }
+
       if (p === '/api/admin/payhero' && m === 'PUT') {
         if (body.channelId !== undefined) this.payhero.channelId = cleanText(body.channelId, 30);
         if (body.publicBaseUrl !== undefined) this.payhero.publicBaseUrl = cleanText(body.publicBaseUrl, 160).replace(/\/+$/, '');
@@ -970,6 +993,11 @@ export class RocketArenaDO extends DurableObject {
         if (action === 'setBalance') user.balance = roundKsh(Math.max(0, Number(body.value) || 0));
         else if (action === 'addBalance') user.balance = roundKsh(Math.max(0, user.balance + (Number(body.value) || 0)));
         else if (action === 'toggleBan') user.banned = !user.banned;
+        else if (action === 'resetPassword') {
+          const np = String(body.value || '');
+          if (np.length < 6) return jsonRes({ error: 'New password must be at least 6 chars.' }, 400);
+          user.passwordHash = await hashPassword(np);
+        }
         else if (action === 'setWinBoost') {
           if (!user.isManaged) return jsonRes({ error: 'Success boost is only for managed accounts.' }, 400);
           user.managedWinBoostPct = Math.max(0, Math.min(90, Number(body.value) || 0));
