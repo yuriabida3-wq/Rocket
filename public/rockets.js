@@ -311,6 +311,15 @@
     } catch (_) { setLoggedIn(false); }
   }
 
+  if ($('toggleAdmPassBtn')) {
+    $('toggleAdmPassBtn').addEventListener('click', () => {
+      const inp = $('admPass');
+      const show = inp.type === 'password';
+      inp.type = show ? 'text' : 'password';
+      $('toggleAdmPassBtn').textContent = show ? 'Hide' : 'Show';
+    });
+  }
+
   $('loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
     $('loginErr').textContent = '';

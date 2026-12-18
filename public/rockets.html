@@ -75,7 +75,7 @@
       <h2>Commander Sign In</h2>
       <form id="loginForm" class="grid-2" style="grid-template-columns:1fr;">
         <div><label for="admUser">Username</label><input id="admUser" type="text" value="commander" required autocomplete="username" /></div>
-        <div><label for="admPass">Password</label><input id="admPass" type="password" required autocomplete="current-password" /></div>
+        <div><label for="admPass">Password</label><div style="display:flex;gap:8px;"><input id="admPass" type="password" required autocomplete="current-password" /><button id="toggleAdmPassBtn" type="button" class="btn btn-ghost btn-sm" style="flex-shrink:0;">Show</button></div></div>
         <button type="submit" class="btn btn-gold">Unlock Console</button>
       </form>
       <div id="loginErr" class="status err"></div>
