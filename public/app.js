@@ -30,6 +30,88 @@
   let stkPollTimer = null;
 
   const $ = (id) => document.getElementById(id);
+  // --- PROCEDURAL WEB AUDIO SYNTHESIZER ---
+  let audioCtx = null;
+  let soundEnabled = localStorage.getItem('rx_sound') !== 'off';
+  let lastMilestone = 1;
+
+  function ensureAudio() {
+    if (!soundEnabled) return null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  function tone(freq, dur, type = 'sine', vol = 0.08, delay = 0, slideTo = null) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + dur + 0.02);
+  }
+
+  function noiseBurst(dur, filterFreq = 800, vol = 0.12) {
+    const ctx = ensureAudio();
+    if (!ctx) return;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(filterFreq, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(90, ctx.currentTime + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+  }
+
+  const SFX = {
+    click: () => tone(620, 0.045, 'triangle', 0.05),
+    takeoff: () => {
+      tone(110, 0.42, 'sawtooth', 0.08, 0, 320);
+      noiseBurst(0.45, 1100, 0.1);
+    },
+    milestone: () => tone(780, 0.11, 'sine', 0.06, 0, 1080),
+    cashout: () => {
+      [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.16, 'triangle', 0.09, i * 0.065));
+    },
+    crash: () => {
+      tone(140, 0.42, 'sawtooth', 0.13, 0, 34);
+      noiseBurst(0.5, 680, 0.18);
+    },
+    wheelTick: () => tone(920, 0.028, 'square', 0.035),
+    diceRoll: () => {
+      [0, 0.09, 0.18, 0.28, 0.38].forEach((d, i) => tone(260 + i * 35, 0.04, 'triangle', 0.06, d));
+    },
+    gem: (step = 1) => tone(480 * Math.pow(1.09, Math.min(12, step)), 0.14, 'sine', 0.085)
+  };
+
+  function updateSoundBtn() {
+    const b = $('soundToggleBtn');
+    if (!b) return;
+    b.textContent = soundEnabled ? '🔊 Sound On' : '🔇 Muted';
+    b.classList.toggle('is-muted', !soundEnabled);
+  }
+
 
   function getCookie(name) {
     for (const part of document.cookie.split(';')) {
@@ -477,6 +559,8 @@
 
       const disp = $('multiplier-display');
       if (liveState.phase === 'FLYING') {
+        const nextMile = currentMult >= 10 ? 10 : (currentMult >= 5 ? 5 : (currentMult >= 2 ? 2 : 1));
+        if (nextMile > lastMilestone) { lastMilestone = nextMile; SFX.milestone(); }
         disp.textContent = currentMult.toFixed(2) + 'x';
         disp.className = 'mult-flying';
         $('arenaStateTag').textContent = currentMult >= 3 ? 'OVERDRIVE' : 'IN FLIGHT';
@@ -526,22 +610,22 @@
       for (let gx = 60; gx < cssW; gx += 75) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, cssH); ctx.stroke(); }
       for (let gy = 48; gy < cssH; gy += 54) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(cssW, gy); ctx.stroke(); }
 
-      const progress = liveState.phase === 'BETTING' ? 0.08 : Math.min(0.92, Math.log(Math.max(1, currentMult)) / Math.log(14));
-      const startX = 36; const startY = cssH - 28;
-      const endX = startX + (cssW - 110) * progress;
-      const endY = startY - (cssH - 86) * Math.pow(progress, 0.86);
-      const angle = liveState.phase === 'BETTING' ? -0.58 : -Math.atan2((startY - endY) * 1.12, Math.max(20, endX - startX));
+      const progress = liveState.phase === 'BETTING' ? 0.06 : Math.min(0.94, Math.log(Math.max(1, currentMult)) / Math.log(14));
+      const startX = 34; const startY = cssH - 24;
+      const endX = startX + (cssW - 92) * progress;
+      const endY = startY - (cssH - 92) * Math.pow(progress, 1.42);
+      const angle = liveState.phase === 'BETTING' ? -0.46 : -Math.atan2((startY - endY) * 1.28, Math.max(28, endX - startX));
 
       if (liveState.phase !== 'BETTING') {
         const grad = ctx.createLinearGradient(0, endY, 0, startY);
         if (liveState.phase === 'CRASHED') { grad.addColorStop(0, 'rgba(255, 45, 70, 0.38)'); grad.addColorStop(1, 'rgba(255, 45, 70, 0.01)'); }
         else { grad.addColorStop(0, 'rgba(229, 27, 36, 0.44)'); grad.addColorStop(0.55, 'rgba(255, 140, 26, 0.16)'); grad.addColorStop(1, 'rgba(255, 212, 0, 0.01)'); }
-        ctx.beginPath(); ctx.moveTo(startX, startY); ctx.quadraticCurveTo(startX + (endX - startX) * 0.56, startY, endX, endY); ctx.lineTo(endX, startY); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
+        ctx.beginPath(); ctx.moveTo(startX, startY); ctx.quadraticCurveTo(startX + (endX - startX) * 0.68, startY, endX, endY); ctx.lineTo(endX, startY); ctx.closePath(); ctx.fillStyle = grad; ctx.fill();
 
         const strokeGrad = ctx.createLinearGradient(startX, startY, endX, endY);
         if (liveState.phase === 'CRASHED') { strokeGrad.addColorStop(0, '#ff3b4e'); strokeGrad.addColorStop(1, '#ff7a87'); }
         else { strokeGrad.addColorStop(0, '#e51b24'); strokeGrad.addColorStop(0.5, '#ff8c1a'); strokeGrad.addColorStop(1, '#ffd400'); }
-        ctx.beginPath(); ctx.moveTo(startX, startY); ctx.quadraticCurveTo(startX + (endX - startX) * 0.56, startY, endX, endY); ctx.strokeStyle = strokeGrad; ctx.lineWidth = 4.5; ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(startX, startY); ctx.quadraticCurveTo(startX + (endX - startX) * 0.68, startY, endX, endY); ctx.strokeStyle = strokeGrad; ctx.lineWidth = 4.5; ctx.stroke();
       }
 
       const rocketScale = cssW < 500 ? 1.25 : 1.55;
@@ -590,15 +674,15 @@
       const arenaEl = document.querySelector('.arena');
       if (st.phase !== prevPhase && arenaEl) {
         arenaEl.classList.remove('is-flying', 'is-won', 'arena-shake');
-        if (st.phase === 'FLYING') arenaEl.classList.add('is-flying');
+        if (st.phase === 'FLYING') { arenaEl.classList.add('is-flying'); lastMilestone = 1; SFX.takeoff(); }
         else if (st.phase === 'CRASHED') {
           void arenaEl.offsetWidth;
-          arenaEl.classList.add('arena-shake');
+          arenaEl.classList.add('arena-shake'); SFX.crash();
           const canvas = $('flightCanvas');
           const cssW = canvas.clientWidth || 600;
           const cssH = canvas.clientHeight || 240;
-          const p = Math.min(0.92, Math.log(Math.max(1, st.crashAt || 1)) / Math.log(14));
-          spawnExplosion(36 + (cssW - 110) * p, cssH - 28 - (cssH - 86) * Math.pow(p, 0.86));
+          const p = Math.min(0.94, Math.log(Math.max(1, st.crashAt || 1)) / Math.log(14));
+          spawnExplosion(34 + (cssW - 92) * p, cssH - 24 - (cssH - 92) * Math.pow(p, 1.42));
           renderCrashHistory(st.recentCrashes || []);
         } else if (st.phase === 'BETTING') {
           renderCrashHistory(st.recentCrashes || []);
@@ -624,6 +708,7 @@
         user.balance = d.balance;
         $('balanceVal').textContent = Number(d.balance).toFixed(2);
         document.querySelector('.arena').classList.add('is-won');
+        SFX.cashout();
         setStatus('gameStatus', `Deck ${slotNum} ejected +KSH ${Number(d.winAmount).toFixed(2)} @ ${Number(d.cashedOutAt).toFixed(2)}x!`, 'ok');
       } else {
         setStatus('gameStatus', d.error || 'Missed ejection before crash.', 'err');
@@ -655,6 +740,7 @@
     if (!res.ok) return setStatus('gameStatus', d.error || 'Could not place bet.', 'err');
     user.balance = d.balance;
     $('balanceVal').textContent = Number(d.balance).toFixed(2);
+    SFX.click();
     setStatus('gameStatus', d.queued ? `Deck ${slotNum} queued for next takeoff.` : `Deck ${slotNum} armed for launch!`, 'ok');
     syncLiveState();
   }
@@ -727,10 +813,13 @@
     const startTs = performance.now();
     const dur = 2700;
 
+    let lastSliceIdx = -1;
     function anim(now) {
       const t = Math.min(1, (now - startTs) / dur);
       const ease = 1 - Math.pow(1 - t, 3.3);
       wheelAngle = startRot + (targetRot - startRot) * ease;
+      const sIdx = Math.floor(wheelAngle / slice);
+      if (sIdx !== lastSliceIdx && t < 0.98) { lastSliceIdx = sIdx; SFX.wheelTick(); }
       if (t >= 1) wheelHighlightIdx = d.segmentIndex;
       drawWheel(wheelAngle);
       if (t < 1) return requestAnimationFrame(anim);
@@ -738,7 +827,7 @@
       wheelSpinning = false; $('spinBtn').disabled = false;
       user.balance = d.balance;
       $('balanceVal').textContent = Number(d.balance).toFixed(2);
-      if (d.result === 'won') setStatus('wheelStatus', `Landed on ${d.label}! Won +KSH ${Number(d.winAmount).toFixed(2)}!`, 'ok');
+      if (d.result === 'won') { SFX.cashout(); setStatus('wheelStatus', `Landed on ${d.label}! Won +KSH ${Number(d.winAmount).toFixed(2)}!`, 'ok'); }
       else setStatus('wheelStatus', `Landed on ${d.label}. Spin again!`, 'err');
     }
     requestAnimationFrame(anim);
@@ -773,6 +862,7 @@
     $('rollDiceBtn').disabled = true;
     $('die1Box').classList.add('rolling');
     $('die2Box').classList.add('rolling');
+    SFX.diceRoll();
     setStatus('diceStatus', 'Rolling dice...', '');
 
     const res = await fetch('/api/games/dice', {
@@ -791,7 +881,7 @@
       renderDiePips($('die2Box'), d.d2);
       user.balance = d.balance;
       $('balanceVal').textContent = Number(d.balance).toFixed(2);
-      if (d.result === 'won') setStatus('diceStatus', `Rolled ${d.d1} + ${d.d2} = ${d.sum} (${d.mult}x)! Won +KSH ${Number(d.winAmount).toFixed(2)}!`, 'ok');
+      if (d.result === 'won') { SFX.cashout(); setStatus('diceStatus', `Rolled ${d.d1} + ${d.d2} = ${d.sum} (${d.mult}x)! Won +KSH ${Number(d.winAmount).toFixed(2)}!`, 'ok'); }
       else setStatus('diceStatus', `Rolled ${d.d1} + ${d.d2} = ${d.sum}. Try again!`, 'err');
     }, 520);
   }
@@ -852,11 +942,13 @@
         const cell = $('minesGrid').children[mIdx];
         if (cell) { cell.classList.add('boom'); cell.textContent = '💣'; }
       });
+      SFX.crash();
       setStatus('minesStatus', 'BOOM! Hit a hidden bomb.', 'err');
       return;
     }
 
     minesOpened.push(index);
+    SFX.gem(minesOpened.length);
     btn.classList.add('safe');
     btn.textContent = '★';
     $('minesMultBadge').textContent = Number(d.mult).toFixed(2) + 'x';
@@ -891,6 +983,7 @@
     });
     user.balance = d.balance;
     $('balanceVal').textContent = Number(d.balance).toFixed(2);
+    SFX.cashout();
     setStatus('minesStatus', `Cashed out +KSH ${Number(d.winAmount).toFixed(2)} @ ${Number(d.mult).toFixed(2)}x!`, 'ok');
   }
 
@@ -1165,6 +1258,16 @@
   $('closeLegalBtn').addEventListener('click', () => $('legalModal').classList.add('hidden'));
 
   (async () => {
+    updateSoundBtn();
+    window.addEventListener('pointerdown', () => ensureAudio(), { once: true });
+    if ($('soundToggleBtn')) {
+      $('soundToggleBtn').addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        localStorage.setItem('rx_sound', soundEnabled ? 'on' : 'off');
+        updateSoundBtn();
+        if (soundEnabled) SFX.click();
+      });
+    }
     renderDiePips($('die1Box'), 4);
     renderDiePips($('die2Box'), 3);
     buildMinesGrid();
