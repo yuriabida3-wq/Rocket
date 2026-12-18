@@ -376,6 +376,7 @@
         <button type="button" class="chip-btn" data-wtab="withdraw">Withdraw</button>
         <button type="button" class="chip-btn" data-wtab="refer">Refer &amp; Earn</button>
         <button type="button" class="chip-btn" data-wtab="history">History</button>
+        <button type="button" class="chip-btn" data-wtab="password">Password</button>
       </div>
 
       <div id="wPaneDeposit" class="wallet-pane">
@@ -443,6 +444,17 @@
             <tbody id="walletHistBody"><tr><td colspan="4" style="color:var(--text-muted);">No wallet transactions yet.</td></tr></tbody>
           </table>
         </div>
+      </div>
+
+      <div id="wPanePassword" class="wallet-pane hidden">
+        <p style="font-size:0.8rem;color:#c7cfe3;margin-bottom:10px;">Update your pilot account password below.</p>
+        <form id="userPassForm" style="display:grid;gap:10px;">
+          <div><label class="field-label" for="uCurPass">Current Password</label><input id="uCurPass" type="password" required autocomplete="current-password" /></div>
+          <div><label class="field-label" for="uNewPass">New Password (min 6 chars)</label><input id="uNewPass" type="password" minlength="6" required autocomplete="new-password" /></div>
+          <div><label class="field-label" for="uConfirmPass">Confirm New Password</label><input id="uConfirmPass" type="password" minlength="6" required autocomplete="new-password" /></div>
+          <button type="submit" class="btn-gold" style="padding:11px;">Update Password</button>
+        </form>
+        <div id="uPassMsg" class="status-bar hidden"></div>
       </div>
     </div>
   </div>

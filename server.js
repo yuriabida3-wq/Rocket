@@ -281,7 +281,7 @@ function startFlyingPhase() {
       managedBoost = Math.min(...players.map((u) => Number(u.managedWinBoostPct) || 0));
     }
   }
-  liveEngine.crashAt = computeCrashPoint(db.settings.houseEdgePct, managedBoost);
+  if (liveEngine.nextCrashOverride >= 1) { liveEngine.crashAt = liveEngine.nextCrashOverride; liveEngine.nextCrashOverride = 0; } else { liveEngine.crashAt = computeCrashPoint(db.settings.houseEdgePct, managedBoost); }
 }
 
 function finishFlyingPhase() {
@@ -825,6 +825,18 @@ app.post('/api/login', (req, res) => {
 
 app.post('/api/logout', (req, res) => { clearAuthCookie(res, 'rx_user'); res.json({ ok: true }); });
 
+app.post('/api/auth/change-password', (req, res) => {
+  const user = getAuthUser(req);
+  if (!user) return res.status(401).json({ error: 'Please sign in first.' });
+  const current = String((req.body && req.body.currentPassword) || '');
+  const nextPass = String((req.body && req.body.newPassword) || '');
+  if (!verifyPassword(current, user.passwordHash)) return res.status(401).json({ error: 'Current password is incorrect.' });
+  if (nextPass.length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters.' });
+  user.passwordHash = hashPassword(nextPass);
+  saveStore();
+  res.json({ ok: true });
+});
+
 app.get('/api/me', (req, res) => {
   const user = getAuthUser(req);
   if (!user) return res.status(401).json({ error: 'Not signed in.' });
@@ -1096,6 +1108,15 @@ app.get('/api/admin/state', requireAdmin, (req, res) => {
       hasToken: Boolean(ph.authHeader),
       hasSecret: Boolean(ph.callbackSecret)
     },
+    liveSummary: {
+      phase: liveEngine.phase,
+      roundId: liveEngine.roundId,
+      mult: liveEngine.phase === 'FLYING' ? multAtElapsed(Date.now() - liveEngine.flightStartedAt, liveEngine.pace) : (liveEngine.phase === 'CRASHED' ? liveEngine.crashAt : 1.00),
+      activeBetsCount: liveEngine.activeBets.size,
+      queuedBetsCount: liveEngine.queuedBets.size,
+      totalStaked: roundKsh(Array.from(liveEngine.activeBets.values()).reduce((acc, b) => acc + Number(b.amount || 0), 0)),
+      nextCrashOverride: Number(liveEngine.nextCrashOverride || 0)
+    },
     stats: {
       totalUsers: usersList.length,
       totalReferrals: db.referrals.length,
@@ -1225,6 +1246,19 @@ app.post('/api/admin/user-action', requireAdmin, (req, res) => {
     const np = String(req.body.value || '');
     if (np.length < 6) return res.status(400).json({ error: 'New password must be at least 6 chars.' });
     user.passwordHash = hashPassword(np);
+  } else if (action === 'toggleManaged') {
+    user.isManaged = !user.isManaged;
+    if (user.isManaged) {
+      const b = Number(req.body.value);
+      user.managedWinBoostPct = Number.isFinite(b) && b >= 0 ? Math.min(90, b) : (user.managedWinBoostPct || 45);
+    } else {
+      user.managedWinBoostPct = 0;
+    }
+  } else if (action === 'deleteUser') {
+    if (String(req.body.value || '').trim().toUpperCase() !== 'DELETE') return res.status(400).json({ error: 'Type DELETE to confirm account deletion.' });
+    delete db.users[username];
+    saveStore();
+    return res.json({ ok: true, deleted: username });
   } else if (action === 'setWinBoost') {
     if (!user.isManaged) return res.status(400).json({ error: 'Success boost can only be adjusted on admin-managed accounts.' });
     user.managedWinBoostPct = Math.max(0, Math.min(90, Number(req.body.value) || 0));
@@ -1266,15 +1300,59 @@ app.post('/api/admin/withdrawal-action', requireAdmin, (req, res) => {
   res.json({ ok: true, withdrawal: wd });
 });
 
+app.post('/api/admin/rocket-override', requireAdmin, (req, res) => {
+  const mult = Number((req.body && req.body.mult) || 0);
+  if (mult !== 0 && (!Number.isFinite(mult) || mult < 1.00 || mult > 1000)) return res.status(400).json({ error: 'Enter 0 (auto) or 1.00 - 1000.' });
+  liveEngine.nextCrashOverride = mult >= 1 ? roundKsh(mult) : 0;
+  res.json({ ok: true, nextCrashOverride: liveEngine.nextCrashOverride });
+});
+
+app.post('/api/admin/rocket-force-crash', requireAdmin, (req, res) => {
+  if (liveEngine.phase !== 'FLYING') return res.status(400).json({ error: 'Rocket is not currently flying.' });
+  const cp = Math.max(1.00, multAtElapsed(Date.now() - liveEngine.flightStartedAt, liveEngine.pace));
+  liveEngine.crashAt = cp;
+  finishFlyingPhase();
+  res.json({ ok: true, crashAt: cp });
+});
+
+app.post('/api/admin/deposit-recheck', requireAdmin, async (req, res) => {
+  const db = getDb();
+  const ref = cleanText(req.body && req.body.reference, 60);
+  const tx = db.deposits.find((d) => d.externalReference === ref);
+  if (!tx) return res.status(404).json({ error: 'Deposit not found.' });
+  if (tx.credited) return res.json({ ok: true, status: tx.status, message: 'Already credited.' });
+  const cfg = getPayheroConfig(db);
+  if (!cfg.authHeader) return res.status(400).json({ error: 'PayHero not configured.' });
+  try {
+    const r = await fetch('https://backend.payhero.co.ke/api/v2/transaction-status?reference=' + encodeURIComponent(tx.payheroReference || tx.externalReference), {
+      headers: { Authorization: cfg.authHeader, Accept: 'application/json' }
+    });
+    if (!r.ok) return res.status(502).json({ error: 'PayHero status request failed.' });
+    const stData = await r.json();
+    const st = String(stData.status || stData.Status || (stData.response && stData.response.Status) || '').toUpperCase();
+    if (st === 'SUCCESS' || st === 'COMPLETED') {
+      finalizeDepositSuccess(db, tx, stData.provider_reference || stData.third_party_reference);
+      return res.json({ ok: true, status: 'SUCCESS', message: 'Deposit verified & credited KSH ' + tx.amount + '!' });
+    }
+    if (st === 'FAILED' || st === 'CANCELLED') { tx.status = 'FAILED'; saveStore(); }
+    res.json({ ok: true, status: tx.status, message: 'PayHero reports status: ' + (st || tx.status) });
+  } catch (_) { res.status(502).json({ error: 'Could not reach PayHero API.' }); }
+});
+
 app.post('/api/admin/change-password', requireAdmin, (req, res) => {
   const db = getDb();
   const current = String((req.body && req.body.currentPassword) || '');
   const nextPass = String((req.body && req.body.newPassword) || '');
+  const nu = (req.body && req.body.newUsername) ? sanitizeUsername(req.body.newUsername) : '';
   if (!verifyPassword(current, db.admin.passwordHash)) return res.status(401).json({ error: 'Current password is incorrect.' });
   if (nextPass.length < 8) return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  if (req.body && req.body.newUsername && nu.length < 3) return res.status(400).json({ error: 'Username must be 3-20 chars.' });
+  if (nu) db.admin.username = nu;
   db.admin.passwordHash = hashPassword(nextPass);
+  db.admin.sessionSecret = crypto.randomBytes(32).toString('hex');
   saveStore();
-  res.json({ ok: true });
+  setAuthCookie(res, 'rx_admin', signToken({ role: 'admin', username: db.admin.username }, db.admin.sessionSecret, 12 * 3600 * 1000), 12 * 3600, req.secure);
+  res.json({ ok: true, username: db.admin.username });
 });
 
 app.use(express.static(path.join(__dirname, 'public')));

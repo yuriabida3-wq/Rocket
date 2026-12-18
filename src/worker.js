@@ -177,7 +177,7 @@ export class RocketArenaDO extends DurableObject {
     this.live = {
       phase: 'BETTING', roundId: randomHex(4), phaseStartedAt: Date.now(),
       bettingEndsAt: Date.now() + BETTING_DURATION_MS, flightStartedAt: 0, crashAt: 1.00,
-      pace: makePaceProfile(), activeBets: new Map(), queuedBets: new Map()
+      pace: makePaceProfile(), nextCrashOverride: 0, activeBets: new Map(), queuedBets: new Map()
     };
     this.settings = null;
     this.payhero = null;
@@ -360,7 +360,7 @@ export class RocketArenaDO extends DurableObject {
             boost = Math.min(...players.map((u) => Number(u.managedWinBoostPct) || 0));
           }
         }
-        this.live.crashAt = computeCrashPoint(this.settings.houseEdgePct, boost);
+        if (this.live.nextCrashOverride >= 1) { this.live.crashAt = this.live.nextCrashOverride; this.live.nextCrashOverride = 0; } else { this.live.crashAt = computeCrashPoint(this.settings.houseEdgePct, boost); }
       } else if (this.live.phase === 'FLYING') {
         const curMult = multAtElapsed(now - this.live.flightStartedAt, this.live.pace);
         for (const bet of this.live.activeBets.values()) {
@@ -766,6 +766,16 @@ export class RocketArenaDO extends DurableObject {
     }
 
     if (p === '/api/logout' && m === 'POST') return jsonRes({ ok: true }, 200, { 'Set-Cookie': cookieStr('rx_user', '', 0, isSecure) });
+    if (p === '/api/auth/change-password' && m === 'POST') {
+      const u = await this.authUser(request);
+      if (!u) return jsonRes({ error: 'Please sign in first.' }, 401);
+      if (!(await verifyPassword(String(body.currentPassword || ''), u.passwordHash))) return jsonRes({ error: 'Current password is incorrect.' }, 401);
+      const np = String(body.newPassword || '');
+      if (np.length < 6) return jsonRes({ error: 'New password must be at least 6 characters.' }, 400);
+      u.passwordHash = await hashPassword(np);
+      this.saveUser(u);
+      return jsonRes({ ok: true });
+    }
     if (p === '/api/me' && m === 'GET') {
       const u = await this.authUser(request);
       return u ? jsonRes({ ok: true, user: this.publicUserView(u) }) : jsonRes({ error: 'Not signed in.' }, 401);
@@ -906,7 +916,14 @@ export class RocketArenaDO extends DurableObject {
         return jsonRes({
           ok: true, adminUsername: adminUser, settings: s,
           payheroSummary: { configured: Boolean(ph.authHeader && ph.channelId), channelId: ph.channelId || '', publicBaseUrl: ph.publicBaseUrl || '', hasToken: Boolean(ph.authHeader), hasSecret: Boolean(ph.callbackSecret) },
-          stats: { totalUsers: usersList.length, totalReferrals: Number(refsCount || 0), totalRounds: Number(roundsCount || 0), totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
+          liveSummary: {
+          phase: this.live.phase, roundId: this.live.roundId,
+          mult: this.live.phase === 'FLYING' ? multAtElapsed(Date.now() - this.live.flightStartedAt, this.live.pace) : (this.live.phase === 'CRASHED' ? this.live.crashAt : 1.00),
+          activeBetsCount: this.live.activeBets.size, queuedBetsCount: this.live.queuedBets.size,
+          totalStaked: roundKsh(Array.from(this.live.activeBets.values()).reduce((acc, b) => acc + Number(b.amount || 0), 0)),
+          nextCrashOverride: Number(this.live.nextCrashOverride || 0)
+        },
+        stats: { totalUsers: usersList.length, totalReferrals: Number(refsCount || 0), totalRounds: Number(roundsCount || 0), totalWagered: roundKsh(totalWagered), totalWon: roundKsh(totalWon), houseNet: roundKsh(totalWagered - totalWon) },
           users: usersList,
           referrals: this.sql.exec(`SELECT data FROM referrals ORDER BY id DESC LIMIT 40`).toArray().map((r) => JSON.parse(r.data)),
           rounds: this.sql.exec(`SELECT data FROM rounds ORDER BY id DESC LIMIT 30`).toArray().map((r) => JSON.parse(r.data)),
@@ -997,6 +1014,20 @@ export class RocketArenaDO extends DurableObject {
           const np = String(body.value || '');
           if (np.length < 6) return jsonRes({ error: 'New password must be at least 6 chars.' }, 400);
           user.passwordHash = await hashPassword(np);
+        } else if (action === 'toggleManaged') {
+          user.isManaged = !user.isManaged;
+          if (user.isManaged) {
+            const b = Number(body.value);
+            user.managedWinBoostPct = Number.isFinite(b) && b >= 0 ? Math.min(90, b) : (user.managedWinBoostPct || 45);
+          } else {
+            user.managedWinBoostPct = 0;
+          }
+        } else if (action === 'deleteUser') {
+          if (String(body.value || '').trim().toUpperCase() !== 'DELETE') return jsonRes({ error: 'Type DELETE to confirm account deletion.' }, 400);
+          this.users.delete(username);
+          if (user.refCode) this.refIndex.delete(user.refCode);
+          this.sql.exec(`DELETE FROM users WHERE username = ?`, username);
+          return jsonRes({ ok: true, deleted: username });
         }
         else if (action === 'setWinBoost') {
           if (!user.isManaged) return jsonRes({ error: 'Success boost is only for managed accounts.' }, 400);
@@ -1029,13 +1060,58 @@ export class RocketArenaDO extends DurableObject {
         return jsonRes({ ok: true, withdrawal: wd });
       }
 
+      if (p === '/api/admin/rocket-override' && m === 'POST') {
+        const mult = Number(body.mult || 0);
+        if (mult !== 0 && (!Number.isFinite(mult) || mult < 1.00 || mult > 1000)) return jsonRes({ error: 'Enter 0 (auto) or 1.00 - 1000.' }, 400);
+        this.live.nextCrashOverride = mult >= 1 ? roundKsh(mult) : 0;
+        return jsonRes({ ok: true, nextCrashOverride: this.live.nextCrashOverride });
+      }
+      if (p === '/api/admin/rocket-force-crash' && m === 'POST') {
+        if (this.live.phase !== 'FLYING') return jsonRes({ error: 'Rocket is not currently flying.' }, 400);
+        const now = Date.now();
+        const cp = Math.max(1.00, multAtElapsed(now - this.live.flightStartedAt, this.live.pace));
+        this.live.crashAt = cp;
+        this.live.phase = 'CRASHED';
+        this.live.phaseStartedAt = now;
+        for (const bet of this.live.activeBets.values()) if (!bet.settled) this.settleRocketBet(bet, false, cp, cp);
+        if (this.live.activeBets.size === 0) {
+          this.recordRound({ id: this.live.roundId, game: 'ROCKET PRO', username: 'LIVE_FEED', amount: 0, target: null, crashAt: cp, result: 'preview', winAmount: 0 });
+        }
+        return jsonRes({ ok: true, crashAt: cp });
+      }
+      if (p === '/api/admin/deposit-recheck' && m === 'POST') {
+        const ref = cleanText(body.reference, 60);
+        const row = this.sql.exec(`SELECT data FROM deposits WHERE ext_ref = ?`, ref).toArray();
+        if (!row.length) return jsonRes({ error: 'Deposit not found.' }, 404);
+        const tx = JSON.parse(row[0].data);
+        if (tx.credited) return jsonRes({ ok: true, status: tx.status, message: 'Already credited.' });
+        const cfg = this.getPayheroCfg();
+        if (!cfg.authHeader) return jsonRes({ error: 'PayHero not configured.' }, 400);
+        const stData = await this.queryPayheroStatus(cfg, tx.payheroReference || tx.externalReference);
+        if (!stData) return jsonRes({ error: 'Could not fetch status from PayHero.' }, 502);
+        const st = String(stData.status || stData.Status || (stData.response && stData.response.Status) || '').toUpperCase();
+        if (st === 'SUCCESS' || st === 'COMPLETED') {
+          this.finalizeDeposit(tx, stData.provider_reference || stData.third_party_reference);
+          return jsonRes({ ok: true, status: 'SUCCESS', message: 'Deposit verified & credited KSH ' + tx.amount + '!' });
+        }
+        if (st === 'FAILED' || st === 'CANCELLED') {
+          tx.status = 'FAILED';
+          this.sql.exec(`INSERT OR REPLACE INTO deposits (ext_ref, username, data) VALUES (?, ?, ?)`, tx.externalReference, tx.username, JSON.stringify(tx));
+        }
+        return jsonRes({ ok: true, status: tx.status, message: 'PayHero reports status: ' + (st || tx.status) });
+      }
       if (p === '/api/admin/change-password' && m === 'POST') {
         if (!(await verifyPassword(String(body.currentPassword || ''), this.admin.passwordHash))) return jsonRes({ error: 'Wrong current password.' }, 401);
         const np = String(body.newPassword || '');
         if (np.length < 8) return jsonRes({ error: 'Min 8 characters.' }, 400);
+        const nu = body.newUsername ? sanitizeUsername(body.newUsername) : '';
+        if (body.newUsername && nu.length < 3) return jsonRes({ error: 'Username must be 3-20 chars.' }, 400);
+        if (nu) this.admin.username = nu;
         this.admin.passwordHash = await hashPassword(np);
+        this.admin.sessionSecret = randomHex(32);
         this.saveMeta();
-        return jsonRes({ ok: true });
+        const tok = await signToken({ role: 'admin', username: this.admin.username }, this.admin.sessionSecret, 12 * 3600000);
+        return jsonRes({ ok: true, username: this.admin.username }, 200, { 'Set-Cookie': cookieStr('rx_admin', tok, 12 * 3600, isSecure) });
       }
     }
 

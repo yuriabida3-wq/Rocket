@@ -11,20 +11,23 @@
       --crimson: #e51b24; --gold: #ffd400; --green: #16c784; --danger: #ff4d5e;
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#1b2235 0%,var(--bg) 60%); color:var(--text); min-height:100vh; }
     .hidden { display:none !important; }
-    .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; background:rgba(15,19,29,0.95); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+    .dash-grid { display:grid; gap:16px; }
+    .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; background:rgba(15,19,29,0.95); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); flex-wrap:wrap; }
     .brand { display:flex; align-items:center; gap:10px; font-weight:800; }
     .badge { padding:3px 8px; border-radius:6px; background:var(--crimson); color:#fff; font-size:11px; font-weight:800; text-transform:uppercase; }
     .top-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
     .wrap { max-width:1180px; margin:0 auto; padding:16px; display:grid; gap:16px; }
-    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; }
+    .quick-nav { display:flex; gap:8px; flex-wrap:wrap; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; scroll-margin-top:68px; }
     .card h2 { margin:0 0 12px; font-size:15px; color:var(--gold); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
     .login-box { max-width:420px; margin:48px auto; }
     .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
     .grid-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
     .grid-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:10px; }
     .kpi { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:12px; }
     .kpi span { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; }
     .kpi strong { display:block; margin-top:4px; font-size:17px; color:#fff; }
@@ -44,6 +47,7 @@
     .status { font-size:13px; margin-top:10px; min-height:18px; }
     .status.ok { color:var(--green); }
     .status.err { color:var(--danger); }
+    .hint { font-size:12px; color:var(--muted); margin-top:6px; }
     .table-wrap { overflow-x:auto; }
     table { width:100%; border-collapse:collapse; font-size:13px; }
     th, td { text-align:left; padding:8px 7px; border-bottom:1px solid var(--border); white-space:nowrap; }
@@ -60,6 +64,7 @@
     <div class="top-actions">
       <a href="/" class="btn btn-ghost btn-sm">Open Public Site</a>
       <span id="admBadge" class="hidden" style="font-size:12px;color:#98a4bd;"></span>
+      <button id="jumpPassBtn" type="button" class="btn btn-gold btn-sm hidden">Change Password</button>
       <button id="refreshBtn" type="button" class="btn btn-ghost btn-sm hidden">Refresh</button>
       <button id="logoutBtn" type="button" class="btn btn-crimson btn-sm hidden">Sign Out</button>
     </div>
@@ -76,7 +81,18 @@
       <div id="loginErr" class="status err"></div>
     </section>
 
-    <div id="dashSection" class="hidden" style="display:grid; gap:16px;">
+    <div id="dashSection" class="dash-grid hidden">
+      <nav class="quick-nav" aria-label="Console Sections">
+        <a href="#liveCard" class="btn btn-ghost btn-sm">Live Rocket Control</a>
+        <a href="#payheroCard" class="btn btn-ghost btn-sm">PayHero M-Pesa</a>
+        <a href="#rulesCard" class="btn btn-ghost btn-sm">Games &amp; Edge</a>
+        <a href="#managedCard" class="btn btn-ghost btn-sm">Create Managed Player</a>
+        <a href="#playersCard" class="btn btn-ghost btn-sm">Players Roster</a>
+        <a href="#withdrawalsCard" class="btn btn-ghost btn-sm">Withdrawals</a>
+        <a href="#depositsCard" class="btn btn-ghost btn-sm">Deposits</a>
+        <a href="#securityCard" class="btn btn-gold btn-sm">Commander Password</a>
+      </nav>
+
       <section class="card">
         <h2>Platform Overview (KSH)</h2>
         <div class="kpi-grid">
@@ -89,7 +105,31 @@
         </div>
       </section>
 
-      <section class="card">
+      <section id="liveCard" class="card">
+        <h2>Live Rocket Telemetry &amp; Round Override <span id="livePhaseBadge" class="badge">BETTING</span></h2>
+        <div class="kpi-grid" style="margin-bottom:12px;">
+          <div class="kpi"><span>Round / Mult</span><strong id="liveRoundInfo">-</strong></div>
+          <div class="kpi"><span>Active / Queued Bets</span><strong id="liveBetsInfo">0 / 0</strong></div>
+          <div class="kpi"><span>Round Stake Pool</span><strong id="livePoolInfo">KSH 0</strong></div>
+          <div class="kpi"><span>Next Crash Override</span><strong id="liveOverrideInfo">Auto RNG</strong></div>
+        </div>
+        <div class="grid-3" style="align-items:end;">
+          <div>
+            <label for="nextCrashInput">Arm Next Round Crash Point (1.00 - 1000x, 0 = Auto)</label>
+            <input id="nextCrashInput" type="number" min="0" max="1000" step="0.01" placeholder="e.g. 2.50 or 0" />
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="armCrashBtn" type="button" class="btn btn-gold">Arm Next Crash</button>
+            <button id="clearCrashBtn" type="button" class="btn btn-ghost">Reset Auto</button>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button id="forceCrashBtn" type="button" class="btn btn-crimson">Force Crash Current Flight</button>
+          </div>
+        </div>
+        <div id="liveMsg" class="status"></div>
+      </section>
+
+      <section id="payheroCard" class="card">
         <h2>PayHero Kenya M-Pesa Gateway <span id="phBadge" class="badge">Not Configured</span></h2>
         <div style="margin-bottom:12px;">
           <label for="phCallbackDisplay">Your PayHero Callback URL (Copy &amp; Paste into PayHero Dashboard)</label>
@@ -111,8 +151,8 @@
         <div id="phMsg" class="status"></div>
       </section>
 
-      <form id="settingsForm" style="display:grid; gap:16px;">
-        <section class="card">
+      <form id="settingsForm" class="dash-grid">
+        <section id="rulesCard" class="card">
           <h2>Game Regulation, Payout Caps &amp; Limits (KSH)</h2>
           <div class="toggles" style="margin-bottom:14px;">
             <label class="toggle-tile"><input id="chkRocket" type="checkbox" /> ROCKET PRO Crash</label>
@@ -164,7 +204,7 @@
         </section>
       </form>
 
-      <section class="card">
+      <section id="managedCard" class="card">
         <h2>Create Managed Player Account (Standard Public Login + Rate Control)</h2>
         <form id="managedUserForm" class="grid-4" style="align-items:end;">
           <div><label for="mgUser">Username</label><input id="mgUser" type="text" minlength="3" maxlength="20" placeholder="e.g. kevin_ke" required /></div>
@@ -176,9 +216,9 @@
         <div id="mgMsg" class="status"></div>
       </section>
 
-      <section class="card">
+      <section id="playersCard" class="card">
         <h2>Player Controls &amp; Roster</h2>
-        <form id="userActionForm" class="grid-3" style="margin-bottom:12px; align-items:end;">
+        <form id="userActionForm" class="grid-3" style="margin-bottom:8px; align-items:end;">
           <div><label for="actUsername">Player Username</label><input id="actUsername" type="text" placeholder="Select player below" required /></div>
           <div>
             <label for="actType">Action</label>
@@ -186,17 +226,23 @@
               <option value="addBalance">Send / Deduct KSH (+/-)</option>
               <option value="setBalance">Set Exact KSH Balance</option>
               <option value="setWinBoost">Set Success Boost % (Managed)</option>
+              <option value="toggleManaged">Switch Standard / Managed Mode</option>
               <option value="setRefCode">Change Referral Code</option>
               <option value="resetPassword">Reset Player Password</option>
               <option value="toggleBan">Freeze / Unfreeze Account</option>
+              <option value="deleteUser">Delete Player Account</option>
             </select>
           </div>
           <div style="display:flex; gap:8px;">
-            <input id="actValue" type="text" placeholder="Amount or Boost %" />
+            <input id="actValue" type="text" placeholder="e.g. +500 or -200" />
             <button type="submit" class="btn btn-crimson">Apply</button>
           </div>
         </form>
+        <div id="selectedPlayerInfo" class="hint">Tip: Click Select on any player row below, or type a username directly.</div>
         <div id="userActionMsg" class="status" style="margin-bottom:10px;"></div>
+        <div style="margin-bottom:10px; max-width:340px;">
+          <input id="userSearch" type="search" placeholder="Search players by username or ref code..." />
+        </div>
         <div class="table-wrap">
           <table>
             <thead>
@@ -207,7 +253,7 @@
         </div>
       </section>
 
-      <section class="card">
+      <section id="withdrawalsCard" class="card">
         <h2>Manual Withdrawal Requests (Not Wired to PayHero)</h2>
         <div id="wdAdminMsg" class="status" style="margin-top:0;margin-bottom:8px;"></div>
         <div class="table-wrap">
@@ -219,11 +265,12 @@
       </section>
 
       <div class="grid-2">
-        <section class="card">
+        <section id="depositsCard" class="card">
           <h2>PayHero M-Pesa Deposits</h2>
+          <div id="depAdminMsg" class="status" style="margin-top:0;margin-bottom:8px;"></div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Ref</th><th>Player</th><th>Phone</th><th>KSH</th><th>Status</th></tr></thead>
+              <thead><tr><th>Ref</th><th>Player</th><th>Phone</th><th>KSH</th><th>Status</th><th>Verify</th></tr></thead>
               <tbody id="depositsBody"></tbody>
             </table>
           </div>
@@ -250,13 +297,15 @@
         </div>
       </section>
 
-      <section class="card">
-        <h2>Security • Update Commander Password</h2>
-        <form id="passForm" class="grid-3" style="align-items:end;">
+      <section id="securityCard" class="card">
+        <h2>Security • Update Commander Credentials</h2>
+        <form id="passForm" class="grid-4" style="align-items:end;">
           <div><label for="curPass">Current Password</label><input id="curPass" type="password" required autocomplete="current-password" /></div>
+          <div><label for="newAdminUser">New Username (optional)</label><input id="newAdminUser" type="text" minlength="3" maxlength="24" placeholder="Keep current" autocomplete="username" /></div>
           <div><label for="newPass">New Password (min 8 chars)</label><input id="newPass" type="password" minlength="8" required autocomplete="new-password" /></div>
-          <button type="submit" class="btn btn-gold">Update Password</button>
+          <button type="submit" class="btn btn-gold">Update Commander Password</button>
         </form>
+        <div class="hint">Updating your password automatically rotates the admin session key and signs out any older admin sessions on other devices.</div>
         <div id="passMsg" class="status"></div>
       </section>
     </div>

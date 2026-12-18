@@ -160,7 +160,7 @@
   }
 
   function switchWalletTab(tabName) {
-    const map = { deposit: 'wPaneDeposit', withdraw: 'wPaneWithdraw', refer: 'wPaneRefer', history: 'wPaneHistory' };
+    const map = { deposit: 'wPaneDeposit', withdraw: 'wPaneWithdraw', refer: 'wPaneRefer', history: 'wPaneHistory', password: 'wPanePassword' };
     document.querySelectorAll('[data-wtab]').forEach((b) => b.classList.toggle('is-active', b.dataset.wtab === tabName));
     Object.entries(map).forEach(([k, id]) => $(id).classList.toggle('hidden', k !== tabName));
     if (tabName === 'history') loadWalletHistory();
@@ -1175,6 +1175,32 @@
     syncLiveState();
     setStatus('gameStatus', `Welcome aboard, ${user.username}!`, 'ok');
   });
+
+  if ($('userPassForm')) {
+    $('userPassForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const box = $('uPassMsg');
+      box.classList.remove('hidden', 'ok', 'err');
+      if ($('uNewPass').value !== $('uConfirmPass').value) {
+        box.textContent = 'New passwords do not match.';
+        box.classList.add('err');
+        return;
+      }
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword: $('uCurPass').value, newPassword: $('uNewPass').value })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        box.textContent = d.error || 'Could not update password.';
+        box.classList.add('err');
+        return;
+      }
+      $('uCurPass').value = ''; $('uNewPass').value = ''; $('uConfirmPass').value = '';
+      box.textContent = 'Password updated successfully!';
+      box.classList.add('ok');
+    });
+  }
 
   $('logoutBtn').addEventListener('click', async () => {
     await fetch('/api/logout', { method: 'POST' });
