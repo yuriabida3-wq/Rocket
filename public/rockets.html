@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ROCKET PRO • Commander Console</title>
+  <style>
+    :root {
+      --bg: #0f131d; --panel: #191f2e; --panel-2: #22293b;
+      --border: rgba(255,255,255,0.09); --text: #f3f6fc; --muted: #98a4bd;
+      --crimson: #e51b24; --gold: #ffd400; --green: #16c784; --danger: #ff4d5e;
+    }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:radial-gradient(circle at top,#1b2235 0%,var(--bg) 60%); color:var(--text); min-height:100vh; }
+    .hidden { display:none !important; }
+    .topbar { position:sticky; top:0; z-index:20; display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; background:rgba(15,19,29,0.95); backdrop-filter:blur(10px); border-bottom:1px solid var(--border); }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:800; }
+    .badge { padding:3px 8px; border-radius:6px; background:var(--crimson); color:#fff; font-size:11px; font-weight:800; text-transform:uppercase; }
+    .top-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+    .wrap { max-width:1180px; margin:0 auto; padding:16px; display:grid; gap:16px; }
+    .card { background:var(--panel); border:1px solid var(--border); border-radius:14px; padding:16px; }
+    .card h2 { margin:0 0 12px; font-size:15px; color:var(--gold); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+    .login-box { max-width:420px; margin:48px auto; }
+    .grid-2 { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+    .grid-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
+    .grid-4 { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; }
+    .kpi { background:var(--panel-2); border:1px solid var(--border); border-radius:10px; padding:12px; }
+    .kpi span { display:block; font-size:11px; color:var(--muted); text-transform:uppercase; }
+    .kpi strong { display:block; margin-top:4px; font-size:17px; color:#fff; }
+    label { display:block; font-size:12px; color:var(--muted); margin-bottom:5px; font-weight:600; }
+    input, select, textarea { width:100%; padding:10px 12px; border-radius:9px; border:1px solid var(--border); background:#101521; color:var(--text); font-size:14px; }
+    input[type="color"] { height:42px; padding:4px; cursor:pointer; }
+    textarea { min-height:88px; resize:vertical; }
+    .toggles { display:grid; grid-template-columns:repeat(auto-fit,minmax(155px,1fr)); gap:10px; }
+    .toggle-tile { display:flex; align-items:center; gap:9px; padding:10px 12px; background:var(--panel-2); border:1px solid var(--border); border-radius:10px; margin:0; color:var(--text); cursor:pointer; }
+    .toggle-tile input { width:auto; accent-color:var(--gold); }
+    .btn { border:0; border-radius:9px; padding:10px 14px; font-weight:700; font-size:13px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+    .btn-gold { background:var(--gold); color:#111; }
+    .btn-crimson { background:var(--crimson); color:#fff; }
+    .btn-green { background:var(--green); color:#071710; }
+    .btn-ghost { background:var(--panel-2); color:var(--text); border:1px solid var(--border); }
+    .btn-sm { padding:6px 9px; font-size:12px; border-radius:7px; }
+    .status { font-size:13px; margin-top:10px; min-height:18px; }
+    .status.ok { color:var(--green); }
+    .status.err { color:var(--danger); }
+    .table-wrap { overflow-x:auto; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:8px 7px; border-bottom:1px solid var(--border); white-space:nowrap; }
+    th { color:var(--muted); font-size:11px; text-transform:uppercase; }
+    .pill-ok { color:var(--green); font-weight:700; }
+    .pill-ban { color:var(--danger); font-weight:700; }
+    .pill-gold { color:var(--gold); font-weight:700; }
+    @media (max-width:760px) { .grid-2, .grid-3, .grid-4 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="badge">Admin</span><span>ROCKET PRO • Commander Console (KSH)</span></div>
+    <div class="top-actions">
+      <a href="/" class="btn btn-ghost btn-sm">Open Public Site</a>
+      <span id="admBadge" class="hidden" style="font-size:12px;color:#98a4bd;"></span>
+      <button id="refreshBtn" type="button" class="btn btn-ghost btn-sm hidden">Refresh</button>
+      <button id="logoutBtn" type="button" class="btn btn-crimson btn-sm hidden">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section id="loginSection" class="card login-box">
+      <h2>Commander Sign In</h2>
+      <form id="loginForm" class="grid-2" style="grid-template-columns:1fr;">
+        <div><label for="admUser">Username</label><input id="admUser" type="text" value="commander" required autocomplete="username" /></div>
+        <div><label for="admPass">Password</label><input id="admPass" type="password" required autocomplete="current-password" /></div>
+        <button type="submit" class="btn btn-gold">Unlock Console</button>
+      </form>
+      <div id="loginErr" class="status err"></div>
+    </section>
+
+    <div id="dashSection" class="hidden" style="display:grid; gap:16px;">
+      <section class="card">
+        <h2>Platform Overview (KSH)</h2>
+        <div class="kpi-grid">
+          <div class="kpi"><span>Players</span><strong id="kpiUsers">0</strong></div>
+          <div class="kpi"><span>Referrals</span><strong id="kpiRefs">0</strong></div>
+          <div class="kpi"><span>Settled Rounds</span><strong id="kpiRounds">0</strong></div>
+          <div class="kpi"><span>Total Wagered</span><strong id="kpiWagered">KSH 0</strong></div>
+          <div class="kpi"><span>Total Won</span><strong id="kpiWon">KSH 0</strong></div>
+          <div class="kpi"><span>House Net</span><strong id="kpiNet">KSH 0</strong></div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>PayHero Kenya M-Pesa Gateway <span id="phBadge" class="badge">Not Configured</span></h2>
+        <form id="payheroForm" class="grid-2">
+          <div><label for="phChannelId">PayHero Channel ID</label><input id="phChannelId" type="text" placeholder="e.g. 133" /></div>
+          <div><label for="phPublicUrl">Public Callback Base URL (HTTPS)</label><input id="phPublicUrl" type="url" placeholder="https://your-domain.com" /></div>
+          <div><label for="phAuthToken">Basic Auth Token or user:pass (leave blank to keep current)</label><input id="phAuthToken" type="password" placeholder="Base64 token or username:password" autocomplete="off" /></div>
+          <div><label for="phCallbackSecret">Webhook Secret (optional, leave blank to keep current)</label><input id="phCallbackSecret" type="password" placeholder="Random webhook secret" autocomplete="off" /></div>
+          <div><button type="submit" class="btn btn-gold">Save PayHero Config</button></div>
+        </form>
+        <div id="phMsg" class="status"></div>
+      </section>
+
+      <form id="settingsForm" style="display:grid; gap:16px;">
+        <section class="card">
+          <h2>Game Regulation, Payout Caps &amp; Limits (KSH)</h2>
+          <div class="toggles" style="margin-bottom:14px;">
+            <label class="toggle-tile"><input id="chkRocket" type="checkbox" /> ROCKET PRO Crash</label>
+            <label class="toggle-tile"><input id="chkWheel" type="checkbox" /> Spin &amp; Win Wheel</label>
+            <label class="toggle-tile"><input id="chkDice" type="checkbox" /> Six Dice</label>
+            <label class="toggle-tile"><input id="chkMines" type="checkbox" /> Mystery Mines</label>
+          </div>
+          <div class="grid-4">
+            <div><label for="houseEdgePct">House Edge (%)</label><input id="houseEdgePct" type="number" min="1" max="20" step="0.5" required /></div>
+            <div><label for="minBet">Min Stake (KSH)</label><input id="minBet" type="number" min="1" max="10000" step="1" required /></div>
+            <div><label for="maxBet">Max Stake (KSH)</label><input id="maxBet" type="number" min="10" max="1000000" step="10" required /></div>
+            <div><label for="maxWinCap">Max Payout Cap (KSH)</label><input id="maxWinCap" type="number" min="100" max="10000000" step="100" required /></div>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Branding, Referrals &amp; Compliance</h2>
+          <div class="grid-2">
+            <div><label for="brandName">Brand Name</label><input id="brandName" type="text" maxlength="40" required /></div>
+            <div><label for="brandTagline">Tagline</label><input id="brandTagline" type="text" maxlength="90" /></div>
+            <div><label for="heroHeadline">Hero Headline</label><input id="heroHeadline" type="text" maxlength="90" /></div>
+            <div><label for="heroSubtext">Hero Subtext</label><input id="heroSubtext" type="text" maxlength="160" /></div>
+            <div><label for="accentColor">Primary Crimson</label><input id="accentColor" type="color" /></div>
+            <div><label for="goldColor">Gold CTA</label><input id="goldColor" type="color" /></div>
+            <div><label for="refSignupBonus">Referral Welcome Bonus (KSH)</label><input id="refSignupBonus" type="number" min="0" max="100000" /></div>
+            <div><label for="refInviterReward">Inviter Reward (KSH)</label><input id="refInviterReward" type="number" min="0" max="100000" /></div>
+            <div><label for="refBetCommissionPct">Referral Commission (%)</label><input id="refBetCommissionPct" type="number" min="0" max="20" step="0.5" /></div>
+            <div><label for="minAge">Minimum Play Age</label><input id="minAge" type="number" min="18" max="25" /></div>
+            <div><label for="operatorName">Operator Name</label><input id="operatorName" type="text" maxlength="80" /></div>
+            <div><label for="supportEmail">Support Email</label><input id="supportEmail" type="email" maxlength="100" /></div>
+          </div>
+          <div class="grid-2" style="margin-top:12px;">
+            <div><label for="referralHeadline">Invite Page Headline</label><input id="referralHeadline" type="text" maxlength="100" /></div>
+            <div><label for="licenseNotice">Footer License / Reg Notice</label><input id="licenseNotice" type="text" maxlength="140" /></div>
+          </div>
+          <div style="margin-top:12px;">
+            <label for="referralSubtext">Invite Page Subtext</label>
+            <input id="referralSubtext" type="text" maxlength="180" />
+          </div>
+          <div style="margin-top:12px;">
+            <label class="toggle-tile" style="margin-bottom:10px; max-width:260px;"><input id="referralsEnabled" type="checkbox" /> Enable Referral Program</label>
+            <label for="promoMessages">Promo Ticker Messages (one per line)</label>
+            <textarea id="promoMessages"></textarea>
+          </div>
+          <div style="margin-top:12px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <button type="submit" class="btn btn-gold">Save All Platform Settings</button>
+            <span id="settingsMsg" class="status" style="margin:0;"></span>
+          </div>
+        </section>
+      </form>
+
+      <section class="card">
+        <h2>Create Managed Player Account (Standard Public Login + Rate Control)</h2>
+        <form id="managedUserForm" class="grid-4" style="align-items:end;">
+          <div><label for="mgUser">Username</label><input id="mgUser" type="text" minlength="3" maxlength="20" placeholder="e.g. kevin_ke" required /></div>
+          <div><label for="mgPass">Login Password</label><input id="mgPass" type="text" minlength="6" placeholder="Min 6 chars" required /></div>
+          <div><label for="mgBal">Starting KSH</label><input id="mgBal" type="number" min="0" max="10000000" value="5000" required /></div>
+          <div><label for="mgBoost">Success Boost % (0-90)</label><input id="mgBoost" type="number" min="0" max="90" value="45" required /></div>
+          <div><button type="submit" class="btn btn-gold">Create Account &amp; Fund</button></div>
+        </form>
+        <div id="mgMsg" class="status"></div>
+      </section>
+
+      <section class="card">
+        <h2>Player Controls &amp; Roster</h2>
+        <form id="userActionForm" class="grid-3" style="margin-bottom:12px; align-items:end;">
+          <div><label for="actUsername">Player Username</label><input id="actUsername" type="text" placeholder="Select player below" required /></div>
+          <div>
+            <label for="actType">Action</label>
+            <select id="actType">
+              <option value="addBalance">Send / Deduct KSH (+/-)</option>
+              <option value="setBalance">Set Exact KSH Balance</option>
+              <option value="setWinBoost">Set Success Boost % (Managed)</option>
+              <option value="setRefCode">Change Referral Code</option>
+              <option value="toggleBan">Freeze / Unfreeze Account</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <input id="actValue" type="text" placeholder="Amount or Boost %" />
+            <button type="submit" class="btn btn-crimson">Apply</button>
+          </div>
+        </form>
+        <div id="userActionMsg" class="status" style="margin-bottom:10px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Username</th><th>Tier</th><th>KSH Bal</th><th>Boost %</th><th>Ref Code</th><th>Wagered</th><th>Won</th><th>Status</th><th>Select</th></tr>
+            </thead>
+            <tbody id="usersBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Manual Withdrawal Requests (Not Wired to PayHero)</h2>
+        <div id="wdAdminMsg" class="status" style="margin-top:0;margin-bottom:8px;"></div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Player</th><th>Phone</th><th>Amount (KSH)</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody id="withdrawalsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid-2">
+        <section class="card">
+          <h2>PayHero M-Pesa Deposits</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Ref</th><th>Player</th><th>Phone</th><th>KSH</th><th>Status</th></tr></thead>
+              <tbody id="depositsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <h2>Recent Settled Rounds</h2>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Game</th><th>Player</th><th>Stake</th><th>Result</th><th>Payout</th></tr></thead>
+              <tbody id="roundsBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <h2>Recent Referrals</h2>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Inviter</th><th>New Player</th><th>Code</th><th>Bonus (KSH)</th></tr></thead>
+            <tbody id="referralsBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Security • Update Commander Password</h2>
+        <form id="passForm" class="grid-3" style="align-items:end;">
+          <div><label for="curPass">Current Password</label><input id="curPass" type="password" required autocomplete="current-password" /></div>
+          <div><label for="newPass">New Password (min 8 chars)</label><input id="newPass" type="password" minlength="8" required autocomplete="new-password" /></div>
+          <button type="submit" class="btn btn-gold">Update Password</button>
+        </form>
+        <div id="passMsg" class="status"></div>
+      </section>
+    </div>
+  </main>
+
+  <script src="/rockets.js"></script>
+</body>
+</html>

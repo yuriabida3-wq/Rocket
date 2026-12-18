@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ROCKET PRO — Crash &amp; Arcade</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#" class="brand-lockup" data-nav="rocket" aria-label="ROCKET PRO">
+      <svg class="brand-svg-emblem" viewBox="0 0 80 72" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="goldCrownGrad" x1="5" y1="8" x2="29" y2="22" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFF5B8"/><stop offset="50%" stop-color="#FFD400"/><stop offset="100%" stop-color="#B87D00"/>
+          </linearGradient>
+          <linearGradient id="hullMetalGrad" x1="22" y1="12" x2="54" y2="46" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="#FFFFFF"/><stop offset="55%" stop-color="#D7DCE8"/><stop offset="100%" stop-color="#8A92A8"/>
+          </linearGradient>
+        </defs>
+        <g class="svg-crown"><path d="M8 22L5 11L12 16L17 8L22 16L29 11L26 22H8Z" fill="url(#goldCrownGrad)" stroke="#8A5A00" stroke-width="1.2"/></g>
+        <path d="M7 58C24 66 56 64 73 42" stroke="#E51B24" stroke-width="4" stroke-linecap="round"/>
+        <rect x="52" y="45" width="4.5" height="8" rx="1.2" fill="#E51B24"/>
+        <rect x="58.5" y="40" width="4.5" height="13" rx="1.2" fill="#E51B24"/>
+        <rect x="65" y="34" width="4.5" height="19" rx="1.2" fill="#FF3B47"/>
+        <rect x="71.5" y="27" width="4.5" height="26" rx="1.2" fill="#FFD400"/>
+        <g class="svg-rocket-ship">
+          <path class="svg-flame" d="M22 46C14 52 10 61 10 61C10 61 20 56 25 49Z" fill="#FF8C1A"/>
+          <path class="svg-flame" d="M23 47C18 50 15 56 15 56C15 56 21 53 24 49Z" fill="#FFD400"/>
+          <path d="M47 10C55 14 58 24 52 33L36 49L21 34L37 18C40 14 43 11 47 10Z" fill="url(#hullMetalGrad)" stroke="#B8C0D4" stroke-width="1.2"/>
+          <path d="M47 10C52 12 54 16 55 20L45 14C46 12 46.5 11 47 10Z" fill="#E51B24"/>
+          <circle cx="42" cy="24" r="5" fill="#0E121E" stroke="#E51B24" stroke-width="2"/>
+          <path d="M21 34L12 36L19 43Z" fill="#E51B24"/><path d="M36 49L34 58L27 51Z" fill="#E51B24"/>
+        </g>
+      </svg>
+      <div class="brand-wordmark">
+        <div class="brand-title-row">
+          <span class="brand-main-word" id="brandMain">ROCKET</span>
+          <span class="brand-pro-word" id="brandSubWord">PRO</span>
+        </div>
+        <span class="brand-sub" id="brandTagline">Crash &amp; Arcade Terminal</span>
+      </div>
+    </a>
+
+    <div class="hud-actions">
+      <div class="wallet-pill">
+        <span>KSH</span>
+        <strong id="balanceVal">0.00</strong>
+        <button type="button" id="topupBtn" class="btn-chip-plus" title="M-Pesa Deposit">+</button>
+        <button type="button" id="topWithdrawBtn" class="btn-ghost" style="padding:3px 7px;font-size:0.68rem;border-radius:6px;" title="Withdraw KSH">Withdraw</button>
+      </div>
+      <button type="button" id="openAuthBtn" class="btn-ghost">Log in</button>
+      <button type="button" id="openJoinBtn" class="btn-gold">Join</button>
+      <button type="button" id="logoutBtn" class="btn-ghost hidden">Exit</button>
+    </div>
+  </header>
+
+  <nav class="cat-nav" aria-label="Game Categories">
+    <button type="button" class="cat-tab" data-nav="lobby">Home</button>
+    <button type="button" class="cat-tab active" data-nav="rocket">Rocket Pro</button>
+    <button type="button" class="cat-tab" data-nav="wheel">Spin &amp; Win</button>
+    <button type="button" class="cat-tab" data-nav="dice">Six Dice</button>
+    <button type="button" class="cat-tab" data-nav="mines">Mystery Mines</button>
+  </nav>
+
+  <div class="ticker-wrap">
+    <div class="winner-strip">
+      <span class="winner-copy" id="liveWinnerText">Loading live winners...</span>
+      <button type="button" id="winnerPlayBtn" class="btn-gold" style="padding:4px 10px;font-size:0.72rem;flex-shrink:0;">Play</button>
+    </div>
+    <div class="promo-strip" role="status" aria-live="polite">
+      <span class="promo-badge">PROMO</span>
+      <span class="promo-text" id="promoBannerText">Loading promotions...</span>
+    </div>
+  </div>
+
+  <main class="main-stage">
+    <section id="refInviteBanner" class="panel hidden" style="border-color:var(--accent-gold);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <strong id="refBannerTitle" style="color:var(--accent-gold);display:block;font-size:0.88rem;">VIP Launch Invite</strong>
+        <span id="refBannerBody" style="font-size:0.78rem;color:#dde2f0;"></span>
+      </div>
+      <button type="button" id="claimRefBtn" class="btn-gold">Claim Bonus</button>
+    </section>
+
+    <!-- VIEW 1: ROCKET PRO (LIVE 2-BET CRASH) -->
+    <section id="viewRocket" class="panel">
+      <div class="history-bar" id="crashHistory"><span class="hist-label">Recent</span></div>
+
+      <div class="arena">
+        <canvas id="flightCanvas"></canvas>
+        <div class="arena-hud">
+          <span class="arena-state-tag" id="arenaStateTag">CONNECTING</span>
+          <div id="multiplier-display">1.00x</div>
+          <div class="arena-sub-readout" id="arenaSubReadout">Syncing live session...</div>
+          <div id="countdownWrap" class="countdown-track hidden"><div id="countdownFill" class="countdown-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="bet-panels-grid">
+        <div class="bet-card" id="betCard1">
+          <div class="bet-card-head">
+            <span class="bet-slot-tag">Deck 1</span>
+            <span style="font-size:0.68rem;color:var(--text-muted);" id="slot1Status">Ready</span>
+          </div>
+          <div class="bet-inputs-row">
+            <div><label class="field-label" for="betAmount1">Stake (KSH)</label><input id="betAmount1" type="number" min="1" step="1" value="50"></div>
+            <div><label class="field-label" for="autoCashout1">Auto x</label><input id="autoCashout1" type="number" min="1.05" max="1000" step="0.05" placeholder="Off"></div>
+          </div>
+          <div class="stake-chips">
+            <button type="button" class="chip-btn" data-slot="1" data-stake="25">25</button>
+            <button type="button" class="chip-btn" data-slot="1" data-stake="50">50</button>
+            <button type="button" class="chip-btn" data-slot="1" data-stake="100">100</button>
+            <button type="button" class="chip-btn" data-slot="1" data-stake="500">500</button>
+            <button type="button" class="chip-btn" data-slot="1" data-mult="0.5">1/2</button>
+            <button type="button" class="chip-btn" data-slot="1" data-mult="2">2x</button>
+          </div>
+          <button type="button" id="slotBtn1" class="btn-launch">PLACE BET 1</button>
+        </div>
+
+        <div class="bet-card" id="betCard2">
+          <div class="bet-card-head">
+            <span class="bet-slot-tag">Deck 2</span>
+            <span style="font-size:0.68rem;color:var(--text-muted);" id="slot2Status">Ready</span>
+          </div>
+          <div class="bet-inputs-row">
+            <div><label class="field-label" for="betAmount2">Stake (KSH)</label><input id="betAmount2" type="number" min="1" step="1" value="100"></div>
+            <div><label class="field-label" for="autoCashout2">Auto x</label><input id="autoCashout2" type="number" min="1.05" max="1000" step="0.05" value="2.00" placeholder="Off"></div>
+          </div>
+          <div class="stake-chips">
+            <button type="button" class="chip-btn" data-slot="2" data-stake="25">25</button>
+            <button type="button" class="chip-btn" data-slot="2" data-stake="100">100</button>
+            <button type="button" class="chip-btn" data-slot="2" data-stake="250">250</button>
+            <button type="button" class="chip-btn" data-slot="2" data-stake="500">500</button>
+            <button type="button" class="chip-btn" data-slot="2" data-mult="0.5">1/2</button>
+            <button type="button" class="chip-btn" data-slot="2" data-mult="2">2x</button>
+          </div>
+          <button type="button" id="slotBtn2" class="btn-launch">PLACE BET 2</button>
+        </div>
+      </div>
+
+      <div id="gameStatus" class="status-bar">Live session active — sign in or join to launch Deck 1 &amp; Deck 2.</div>
+    </section>
+
+    <!-- VIEW 2: ARCADE LOBBY -->
+    <section id="viewLobby" class="hidden" style="display:grid;gap:10px;">
+      <div class="hero-spotlight">
+        <h1 id="heroHeadline">Multiply Your Stake <span>Up To 1000x!</span></h1>
+        <p id="heroSubtext">Play ROCKET PRO Crash, Spin &amp; Win, Six Dice, and Mystery Mines.</p>
+        <div class="hero-cta-row">
+          <button type="button" class="btn-ghost" style="background:#fff;color:var(--accent-crimson);padding:11px;" data-nav="rocket">Play Rocket Pro</button>
+          <button type="button" class="btn-gold" style="padding:11px;" id="heroAuthBtn">Join &amp; Claim Bonus</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <strong style="font-size:0.95rem;">Popular &amp; Exclusive Games</strong>
+          <span style="font-size:0.72rem;color:var(--accent-gold);" id="capBadge">Max Payout: 100,000</span>
+        </div>
+        <div class="games-grid">
+          <button type="button" class="game-tile" id="tileRocket" data-nav="rocket">
+            <div class="game-cover" style="background:linear-gradient(145deg,#2b0d15,#151b2b);">
+              <span class="ribbon-excl">LIVE</span>
+              <div style="font-size:1.45rem;font-weight:900;font-style:italic;color:#fff;">ROCKET <span style="color:#e51b24;">PRO</span></div>
+              <div style="font-size:0.7rem;color:#ffd400;margin-top:4px;">2-Deck Crash Arena</div>
+            </div>
+            <div class="game-tile-foot"><span class="game-tile-title">Rocket Pro</span><span class="game-tile-sub">Play</span></div>
+          </button>
+
+          <button type="button" class="game-tile" id="tileWheel" data-nav="wheel">
+            <div class="game-cover" style="background:linear-gradient(145deg,#3d135e,#1a1f36);">
+              <span class="ribbon-excl">EXCLUSIVE</span>
+              <div style="font-size:1.35rem;font-weight:900;color:#ffd400;">SPIN &amp; WIN</div>
+              <div style="font-size:0.7rem;color:#e5e8f5;margin-top:4px;">Up to 10x Wheel</div>
+            </div>
+            <div class="game-tile-foot"><span class="game-tile-title">Spin &amp; Win</span><span class="game-tile-sub">Play</span></div>
+          </button>
+
+          <button type="button" class="game-tile" id="tileDice" data-nav="dice">
+            <div class="game-cover" style="background:linear-gradient(145deg,#0f3547,#181f33);">
+              <span class="ribbon-excl">INSTANT</span>
+              <div style="font-size:1.35rem;font-weight:900;color:#fff;">SIX <span style="color:#ffd400;">DICE</span></div>
+              <div style="font-size:0.7rem;color:#b8c7e0;margin-top:4px;">Under / Exact 7 / Over</div>
+            </div>
+            <div class="game-tile-foot"><span class="game-tile-title">Six Dice</span><span class="game-tile-sub">Play</span></div>
+          </button>
+
+          <button type="button" class="game-tile" id="tileMines" data-nav="mines">
+            <div class="game-cover" style="background:linear-gradient(145deg,#40240b,#191f2e);">
+              <span class="ribbon-excl">EXCLUSIVE</span>
+              <div style="font-size:1.25rem;font-weight:900;color:#ffd400;">MYSTERY MINES</div>
+              <div style="font-size:0.7rem;color:#e5e8f5;margin-top:4px;">5x5 Vault Grid</div>
+            </div>
+            <div class="game-tile-foot"><span class="game-tile-title">Mystery Mines</span><span class="game-tile-sub">Play</span></div>
+          </button>
+        </div>
+      </div>
+
+      <div class="promo-list">
+        <div class="promo-row-card" id="promoCardRef">
+          <div class="promo-ico">VIP</div>
+          <div>
+            <div class="promo-row-title" id="lobbyRefTitle">Referral Rain Bonus</div>
+            <div class="promo-row-desc" id="lobbyRefDesc">Share your branded ROCKET PRO link and earn instant rewards + commission.</div>
+          </div>
+        </div>
+        <div class="promo-row-card" data-nav="rocket">
+          <div class="promo-ico">2X</div>
+          <div>
+            <div class="promo-row-title">Dual Flight Deck Strategy</div>
+            <div class="promo-row-desc">Lock an early Auto Cashout on Deck 1 while chasing 10x+ on Deck 2.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: SPIN & WIN WHEEL -->
+    <section id="viewWheel" class="panel hidden">
+      <div class="arcade-box">
+        <h2 style="color:var(--accent-gold);font-size:1.1rem;">SPIN &amp; WIN — Prize Wheel</h2>
+        <div style="position:relative;display:inline-block;">
+          <div style="position:absolute;top:-8px;left:50%;transform:translateX(-50%);width:0;height:0;border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid var(--accent-gold);z-index:2;"></div>
+          <canvas id="wheelCanvas" width="260" height="260"></canvas>
+        </div>
+        <div style="width:100%;max-width:340px;display:grid;gap:8px;">
+          <div><label class="field-label" for="wheelStake">Stake (KSH)</label><input id="wheelStake" type="number" min="1" value="50"></div>
+          <div class="stake-chips">
+            <button type="button" class="chip-btn" data-target="wheelStake" data-val="25">25</button>
+            <button type="button" class="chip-btn" data-target="wheelStake" data-val="50">50</button>
+            <button type="button" class="chip-btn" data-target="wheelStake" data-val="100">100</button>
+            <button type="button" class="chip-btn" data-target="wheelStake" data-val="500">500</button>
+          </div>
+          <button type="button" id="spinBtn" class="btn-gold" style="padding:12px;">SPIN WHEEL</button>
+          <div id="wheelStatus" class="status-bar">Select stake and spin for up to 10x!</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 4: SIX DICE -->
+    <section id="viewDice" class="panel hidden">
+      <div class="arcade-box">
+        <h2 style="color:var(--accent-gold);font-size:1.1rem;">SIX DICE — High / Exact 7 / Low</h2>
+        <div class="dice-stage">
+          <div class="die-cube" id="die1Box">4</div>
+          <div class="die-cube" id="die2Box">3</div>
+        </div>
+        <div style="width:100%;max-width:360px;display:grid;gap:9px;">
+          <div class="stake-chips">
+            <button type="button" class="chip-btn is-active" data-dice-mode="under7">Under 7 (~2.3x)</button>
+            <button type="button" class="chip-btn" data-dice-mode="seven">Exact 7 (~5.7x)</button>
+            <button type="button" class="chip-btn" data-dice-mode="over7">Over 7 (~2.3x)</button>
+          </div>
+          <div><label class="field-label" for="diceStake">Stake (KSH)</label><input id="diceStake" type="number" min="1" value="50"></div>
+          <button type="button" id="rollDiceBtn" class="btn-launch" style="padding:12px;">ROLL DICE</button>
+          <div id="diceStatus" class="status-bar">Pick Under 7, Exact 7, or Over 7 and roll.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 5: MYSTERY MINES -->
+    <section id="viewMines" class="panel hidden">
+      <div class="arcade-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:340px;">
+          <h2 style="color:var(--accent-gold);font-size:1.05rem;">MYSTERY MINES</h2>
+          <div style="display:flex;gap:8px;align-items:center;"><span style="font-size:0.72rem;color:var(--text-muted);" id="minesNextBadge">Next: --</span><span style="font-size:0.85rem;font-weight:900;color:var(--win-green);" id="minesMultBadge">1.00x</span></div>
+        </div>
+        <div class="mines-grid" id="minesGrid"></div>
+        <div style="width:100%;max-width:340px;display:grid;gap:8px;">
+          <div class="bet-inputs-row">
+            <div><label class="field-label" for="minesStake">Stake (KSH)</label><input id="minesStake" type="number" min="1" value="50"></div>
+            <div>
+              <label class="field-label" for="minesCount">Bombs</label>
+              <select id="minesCount">
+                <option value="3">3 Bombs</option>
+                <option value="5" selected>5 Bombs</option>
+                <option value="8">8 Bombs</option>
+                <option value="12">12 Bombs</option>
+              </select>
+            </div>
+          </div>
+          <div class="grid-2">
+            <button type="button" id="minesStartBtn" class="btn-launch">START VAULT</button>
+            <button type="button" id="minesCashBtn" class="btn-cashout" disabled>CASH OUT</button>
+          </div>
+          <div id="minesStatus" class="status-bar">Uncover gold stars without hitting hidden bombs.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: MY BETS -->
+    <section id="viewBets" class="panel hidden">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h2 style="color:var(--accent-gold);font-size:1rem;">My Recent Bets</h2>
+        <button type="button" id="refreshBetsBtn" class="btn-ghost">Refresh</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>Game</th><th>Stake</th><th>Result</th><th>Payout</th></tr></thead>
+          <tbody id="myBetsBody"><tr><td colspan="4" style="color:var(--text-muted);">Sign in to view your bet history.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="footer-top">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span class="age-badge" id="footerAgeBadge">18+ PLAY RESPONSIBLY</span>
+        <span id="footerLicenseText">Registered Operator Platform</span>
+      </div>
+      <div class="footer-links">
+        <button type="button" class="legal-link-btn" data-legal="terms">Terms</button>
+        <button type="button" class="legal-link-btn" data-legal="privacy">Privacy</button>
+        <button type="button" class="legal-link-btn" data-legal="fairness">Fairness</button>
+        <button type="button" class="legal-link-btn" data-legal="responsible">18+ Play</button>
+        <button type="button" class="legal-link-btn" data-legal="referrals">Referrals</button>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;border-top:1px solid #222a3f;padding-top:6px;">
+      <span id="footerCopy">&copy; 2026 ROCKET PRO Interactive.</span>
+      <span>Support: <strong id="footerEmail" style="color:#dfe4f2;">support@rocketpro.local</strong></span>
+    </div>
+  </footer>
+
+  <!-- STICKY 5-TAB BOTTOM NAVIGATION BAR -->
+  <nav class="bottom-nav" aria-label="Primary App Navigation">
+    <button type="button" class="bnav-btn" data-nav="lobby"><span>🏠</span><span>Lobby</span></button>
+    <button type="button" class="bnav-btn active" data-nav="rocket"><span>🚀</span><span>Rocket Pro</span></button>
+    <button type="button" class="bnav-btn" data-nav="wheel"><span>🎡</span><span>Arcade</span></button>
+    <button type="button" class="bnav-btn" data-nav="bets"><span>🧾</span><span>My Bets</span></button>
+    <button type="button" class="bnav-btn" id="bnavWalletBtn"><span>💳</span><span>Wallet / Ref</span></button>
+  </nav>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Account">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="authModalTitle">Pilot Sign In</h2>
+        <button type="button" id="closeAuthBtn" class="close-x" aria-label="Close">&times;</button>
+      </div>
+      <div class="tab-row">
+        <button type="button" id="tabLoginBtn" class="btn-gold">Log in</button>
+        <button type="button" id="tabRegBtn" class="btn-ghost">Join</button>
+      </div>
+      <form id="authForm" style="display:grid;gap:10px;">
+        <div><label class="field-label" for="authUser">Username</label><input id="authUser" type="text" minlength="3" maxlength="24" required></div>
+        <div><label class="field-label" for="authPass">Password</label><input id="authPass" type="password" minlength="6" required></div>
+        <div id="refInputWrap" class="hidden"><label class="field-label" for="authRef">Referral Code (Optional)</label><input id="authRef" type="text" maxlength="20"></div>
+        <button type="submit" id="authSubmitBtn" class="btn-launch" style="padding:11px;">Log in &amp; Play</button>
+      </form>
+      <div id="authMsg" class="status-bar err hidden"></div>
+    </div>
+  </div>
+
+  <!-- WALLET & REFERRAL HUB MODAL -->
+  <div id="refModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Wallet and Referrals">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="modal-head">
+        <h2>KSH Wallet &amp; Referrals</h2>
+        <button type="button" id="closeRefBtn" class="close-x" aria-label="Close">&times;</button>
+      </div>
+      <div class="wallet-tabs">
+        <button type="button" class="chip-btn is-active" data-wtab="deposit">Deposit (STK)</button>
+        <button type="button" class="chip-btn" data-wtab="withdraw">Withdraw</button>
+        <button type="button" class="chip-btn" data-wtab="refer">Refer &amp; Earn</button>
+        <button type="button" class="chip-btn" data-wtab="history">History</button>
+      </div>
+
+      <div id="wPaneDeposit" class="wallet-pane">
+        <p style="font-size:0.8rem;color:#c7cfe3;margin-bottom:10px;">Enter your M-Pesa phone number and KSH amount to receive an instant PayHero STK PIN prompt.</p>
+        <form id="stkDepositForm" style="display:grid;gap:10px;">
+          <div>
+            <label class="field-label" for="depPhone">M-Pesa Phone Number</label>
+            <input id="depPhone" type="tel" inputmode="numeric" placeholder="07XXXXXXXX" required />
+          </div>
+          <div>
+            <label class="field-label" for="depAmount">Amount (KSH)</label>
+            <input id="depAmount" type="number" min="10" max="150000" step="1" value="100" required />
+          </div>
+          <div class="stake-chips">
+            <button type="button" class="chip-btn" data-target="depAmount" data-val="50">50</button>
+            <button type="button" class="chip-btn" data-target="depAmount" data-val="100">100</button>
+            <button type="button" class="chip-btn" data-target="depAmount" data-val="500">500</button>
+            <button type="button" class="chip-btn" data-target="depAmount" data-val="1000">1,000</button>
+            <button type="button" class="chip-btn" data-target="depAmount" data-val="5000">5,000</button>
+          </div>
+          <button type="submit" id="stkSubmitBtn" class="btn-gold" style="padding:11px;">Send M-Pesa Prompt</button>
+        </form>
+        <div id="stkStatusBox" class="status-bar hidden"></div>
+        <button type="button" id="stkCheckBtn" class="btn-ghost hidden" style="margin-top:8px;width:100%;">Verify Payment Status</button>
+      </div>
+
+      <div id="wPaneWithdraw" class="wallet-pane hidden">
+        <p style="font-size:0.8rem;color:#c7cfe3;margin-bottom:10px;">Enter your M-Pesa number and KSH amount (min KSH 100). Please wait up to 10 minutes — your money will be sent directly to your phone.</p>
+        <form id="withdrawForm" style="display:grid;gap:10px;">
+          <div>
+            <label class="field-label" for="wdPhone">M-Pesa Phone Number</label>
+            <input id="wdPhone" type="tel" inputmode="numeric" placeholder="07XXXXXXXX" required />
+          </div>
+          <div>
+            <label class="field-label" for="wdAmount">Withdraw Amount (KSH)</label>
+            <input id="wdAmount" type="number" min="100" max="150000" step="1" value="500" required />
+          </div>
+          <button type="submit" id="wdSubmitBtn" class="btn-launch" style="padding:11px;">Request Withdrawal</button>
+        </form>
+        <div id="wdStatusBox" class="status-bar hidden"></div>
+      </div>
+
+      <div id="wPaneRefer" class="wallet-pane hidden">
+        <p id="refProgramDesc" style="font-size:0.82rem;color:#c2c7d8;line-height:1.45;margin-bottom:10px;"></p>
+        <label class="field-label" for="myRefLink">Your Branded Invite Link</label>
+        <div style="display:flex;gap:8px;margin-bottom:10px;">
+          <input id="myRefLink" type="text" readonly>
+          <button type="button" id="copyRefBtn" class="btn-gold" style="flex-shrink:0;">Copy</button>
+        </div>
+        <div id="copyMsg" class="status-bar ok hidden" style="margin-top:0;margin-bottom:10px;">Referral link copied!</div>
+        <div class="grid-3" style="margin-bottom:12px;">
+          <div class="stat-tile"><div class="k">Invited</div><div class="v" id="statInvited">0</div></div>
+          <div class="stat-tile"><div class="k">KSH Earned</div><div class="v" id="statRefEarned">0</div></div>
+          <div class="stat-tile"><div class="k">Code</div><div class="v" id="statRefCode">-</div></div>
+        </div>
+        <div style="max-height:140px;overflow-y:auto;">
+          <table><thead><tr><th>Pilot</th><th>Bonus</th><th>Comm</th></tr></thead><tbody id="refTableBody"></tbody></table>
+        </div>
+      </div>
+
+      <div id="wPaneHistory" class="wallet-pane hidden">
+        <div style="max-height:240px;overflow-y:auto;">
+          <table>
+            <thead><tr><th>Type</th><th>Phone</th><th>KSH</th><th>Status</th></tr></thead>
+            <tbody id="walletHistBody"><tr><td colspan="4" style="color:var(--text-muted);">No wallet transactions yet.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LEGAL MODAL -->
+  <div id="legalModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Legal">
+    <div class="modal-card" style="max-width:600px;">
+      <div class="modal-head">
+        <h2 id="legalModalTitle">Legal &amp; Compliance</h2>
+        <button type="button" id="closeLegalBtn" class="close-x" aria-label="Close">&times;</button>
+      </div>
+      <div class="legal-tabs">
+        <button type="button" class="chip-btn" data-legal-tab="terms">Terms</button>
+        <button type="button" class="chip-btn" data-legal-tab="privacy">Privacy</button>
+        <button type="button" class="chip-btn" data-legal-tab="fairness">Fairness</button>
+        <button type="button" class="chip-btn" data-legal-tab="responsible">18+ Play</button>
+        <button type="button" class="chip-btn" data-legal-tab="referrals">Referrals</button>
+      </div>
+      <div id="legalBody" class="legal-body"></div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

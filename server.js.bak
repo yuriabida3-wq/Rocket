@@ -1,0 +1,133 @@
+const express = require("express");
+const app = express();
+app.use(express.json());
+app.use(express.static("public"));
+
+// --- RIGGED LOGIC ENGINE ---
+const houseEdge = 0.05;
+const usersDB = {}; 
+// In-memory DB for simplicity. In production, use a real DB file.
+
+// PSYCHOLOGY MESSAGES
+const promoMessages = [
+    "Warning: 90% of deposits under 100 drain in 60 seconds. The game respects capital.",
+    "Casuals fold at 2x. Real pilots aim for the stratosphere. Deposit 500+ to prove your patience.",
+    "You keep missing the cashout. Maybe you need a bigger margin? Top up now.",
+    "The system detects one player winning. Win rates drop for freerollers deposit < 200.",
+    "Luck favors the prepared. Are you broke or just cautious?"
+];
+
+// RIGGED CRASH GENERATOR
+function getCrashPoint(username) {
+    const user = usersDB[username] || { losses: 0, habitualCashout: 1.5, sessions: 0 };
+    
+    // 1. SCENARIO: Mercy for losing streaks
+    if (user.losses >= 3) {
+        console.log("[RIG] Mercy mode for " + username);
+        return 1.5 + (Math.random() * 1.5); // Win between 1.5x and 3.0x
+    }
+
+    // 2. SCENARIO: The "Near Miss" (Habit killer)
+    // If user usually exits at 1.8x, crash at 1.79x.
+    // We track habitual average loosely (stored in memory)
+    if (Math.random() < 0.6 && user.sessions > 5) { 
+        // 60% chance to crush their habit
+        const target = user.habitualCashout - 0.05;
+        if (target > 1.01) {
+             console.log("[RIG] Near miss on " + username + " at " + target);
+             return target;
+        }
+    }
+
+    // 3. SCENARIO: Standard House Edge (mostly loses)
+    // Mathematical crush formula
+    return Math.max(1.00, (1 - houseEdge) / (1 - Math.random()));
+}
+
+// --- ROUTES ---
+
+// Get Promo Message
+app.get("/api/promo", (req, res) => {
+    const msg = promoMessages[Math.floor(Math.random() * promoMessages.length)];
+    res.json({ message: msg });
+});
+
+// Register/Login (Simple)
+app.post("/api/login", (req, res) => {
+    const { username, password } = req.body;
+    if (!usersDB[username]) {
+        usersDB[username] = {
+            password: password,
+            balance: 0, // Start 0 force deposit
+            losses: 0,
+            habitualCashout: 1.5,
+            sessions: 0,
+            lastBets: []
+        };
+    }
+    if (usersDB[username].password !== password) {
+        return res.status(401).json({ error: "Wrong password" });
+    }
+    res.json({ 
+        username: username, 
+        balance: usersDB[username].balance,
+        promo: promoMessages[Math.floor(Math.random() * promoMessages.length)]
+    });
+});
+
+// Deposit (No real payment gateway, just free money for testing the rig)
+app.post("/api/deposit", (req, res) => {
+    const { username, amount } = req.body;
+    if (usersDB[username] && amount > 0) {
+        usersDB[username].balance += parseFloat(amount);
+        res.json({ success: true, newBalance: usersDB[username].balance });
+    } else {
+        res.json({ success: false });
+    }
+});
+
+// Bet
+app.post("/api/bet", (req, res) => {
+    const { username, amount, cashoutPoint } = req.body;
+    const user = usersDB[username];
+    
+    if (!user || user.balance < amount) {
+        return res.status(400).json({ error: "Insufficient funds" });
+    }
+
+    user.balance -= amount; // Deduct immediately
+    const crashPoint = getCrashPoint(username);
+    
+    // Track their habit
+    if (cashoutPoint) {
+        user.lastBets.push(cashoutPoint);
+        if (user.lastBets.length > 10) user.lastBets.shift();
+        const avg = user.lastBets.reduce((a, b) => a + b, 0) / user.lastBets.length;
+        user.habitualCashout = avg;
+    }
+    user.sessions++;
+
+    let result = "lost";
+    let winAmount = 0;
+
+    if (cashoutPoint && cashoutPoint < crashPoint) {
+        result = "won";
+        winAmount = amount * cashoutPoint;
+        user.balance += winAmount;
+        user.losses = 0; // Reset losses
+    } else {
+        user.losses++; // Increment losses
+    }
+
+    res.json({ 
+        crashAt: crashPoint, 
+        result: result, 
+        winAmount: winAmount,
+        currentBalance: user.balance 
+    });
+});
+
+const PORT = 3000;
+app.listen(PORT, () => {
+    console.log("Server running on http://localhost:" + PORT);
+});
